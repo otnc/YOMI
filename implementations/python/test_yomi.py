@@ -45,10 +45,10 @@ class CommandTest(unittest.TestCase):
             self.assertIn("かんじ\t漢字\t".encode(), self.convert(raw, "--from", "skk"))
 
     def test_output_has_no_carriage_return(self):
-        self.assertNotIn(b"\r", self.convert("# format: yomi/0.1\nあ\t亜\n".encode()))
+        self.assertNotIn(b"\r", self.convert("# format: yomi/0.2\nあ\t亜\n".encode()))
 
     def test_forbidden_characters_are_skipped_with_a_warning(self):
-        result = yomi.parse_yomi("# format: yomi/0.1\nあ\t亜\u202e\nい\t胃\n")
+        result = yomi.parse_yomi("# format: yomi/0.2\nあ\t亜\u202e\nう\t鵜\u0085\nい\t胃\n")
         self.assertEqual([e.surface for e in result.entries], ["胃"])
         self.assertTrue(result.warnings)
 

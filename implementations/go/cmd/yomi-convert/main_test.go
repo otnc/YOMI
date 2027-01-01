@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-const unsorted = "# format: yomi/0.1\nい\t胃\nあ\t亜\n"
+const unsorted = "# format: yomi/0.2\nい\t胃\nあ\t亜\n"
 
 func writeInput(t *testing.T, text string) string {
 	t.Helper()
@@ -44,7 +44,7 @@ func TestConvertRefusesToOverwriteInput(t *testing.T) {
 }
 
 func TestReport(t *testing.T) {
-	path := writeInput(t, "# format: yomi/0.1\n# license: MIT\nあ\t亜\n")
+	path := writeInput(t, "# format: yomi/0.2\n# license: MIT\nあ\t亜\n")
 	reportPath := filepath.Join(t.TempDir(), "report.json")
 	var stdout bytes.Buffer
 	if err := run([]string{"--to", "mozc", "--report", reportPath, path}, &stdout, io.Discard); err != nil {

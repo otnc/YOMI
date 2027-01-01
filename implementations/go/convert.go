@@ -131,6 +131,8 @@ func Convert(data []byte, options Options) (*Result, error) {
 	}
 	dict.rejectUnwritableEntries()
 	dict.rejectForbiddenMetadata()
+	dict.warnInvalidLanguages()
+	dict.warnVerbReadings()
 	if options.Dedupe {
 		dict.mergeDuplicates()
 	}
@@ -150,7 +152,7 @@ func Convert(data []byte, options Options) (*Result, error) {
 	result := &Result{Dictionary: dict, Format: format, Target: target}
 	if isExport {
 		dict.reportLostMetadata(target)
-		exporter := &exporter{Report: &dict.Report, target: target, encoding: outputEncoding}
+		exporter := &exporter{Report: &dict.Report, target: target, encoding: outputEncoding, language: dict.language()}
 		result.Text = writer(exporter, dict.withDictionaryPriority())
 	} else {
 		if format != "yomi" {
@@ -264,7 +266,7 @@ func (d *Dictionary) rejectForbiddenMetadata() {
 
 type identity struct {
 	wordKey
-	pos, flags, id string
+	pos, flags, language, id string
 }
 
 // mergeDuplicates keeps entries with different flags apart. Taking the union would let a suppress or standalone-only row restrict an ordinary one.
@@ -272,7 +274,7 @@ func (d *Dictionary) mergeDuplicates() {
 	merged := map[identity]*Entry{}
 	d.Entries = slices.DeleteFunc(d.Entries, func(e *Entry) bool {
 		flags := slices.Sorted(slices.Values(e.Flags))
-		key := identity{wordKeyOf(e), e.Pos, strings.Join(slices.Compact(flags), ","), extString(e.Ext, "id")}
+		key := identity{wordKeyOf(e), e.Pos, strings.Join(slices.Compact(flags), ","), languageOf(e, d.language()), extString(e.Ext, "id")}
 		kept, exists := merged[key]
 		if !exists {
 			merged[key] = e

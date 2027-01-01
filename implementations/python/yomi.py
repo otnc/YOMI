@@ -21,7 +21,7 @@ METADATA_ORDER = ["format", "name", "description", "version", "language",
                   "updated", "priority"]
 MAX_SAFE_INTEGER = 2**53 - 1
 MAX_EXT_DEPTH = 64
-FORBIDDEN = re.compile("[\0-\x08\x0b\x0c\x0e-\x1f\x7f\u202a-\u202e\u2066-\u2069]")
+FORBIDDEN = re.compile("[\0-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]")
 
 
 @dataclass
@@ -46,7 +46,7 @@ class Dictionary:
 
 
 def _lines(text: str) -> list:
-    # str.splitlines also splits on U+2028 and U+0085, which fields may contain.
+    # str.splitlines also splits on U+2028, which fields may contain.
     return text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
 
 
@@ -130,15 +130,15 @@ def _canonical_json(value) -> str:
 def _check_format(result: Dictionary) -> None:
     declared = result.metadata.get("format")
     if not declared:
-        result.warnings.append("format declaration is missing; read as yomi/0.1")
+        result.warnings.append("format declaration is missing; read as yomi/0.2")
         return
     version = re.fullmatch(r"yomi/([0-9]+)\.([0-9]+)", declared)
     if not version:
         raise ValueError(f"unrecognized format declaration {declared!r}")
     if version[1] != "0":
         raise ValueError(f"unsupported YOMI major version {version[1]}")
-    if int(version[2]) > 1:
-        result.warnings.append(f"{declared} is newer than yomi/0.1; unknown elements are preserved")
+    if int(version[2]) > 2:
+        result.warnings.append(f"{declared} is newer than yomi/0.2; unknown elements are preserved")
 
 
 def _parse_header_line(result: Dictionary, line: str, number: int, columns: list) -> list:
@@ -222,7 +222,7 @@ def parse_yomi(text: str) -> Dictionary:
 
     Raises ValueError when the format line is unreadable or names an unsupported major version.
 
-    >>> parse_yomi("# format: yomi/0.1\\nあ\\t亜\\n").entries[0].surface
+    >>> parse_yomi("# format: yomi/0.2\\nあ\\t亜\\n").entries[0].surface
     '亜'
     """
     result = Dictionary()
@@ -264,9 +264,9 @@ def write_yomi(dictionary: Dictionary, sort: bool = False) -> str:
     rows = [(entry, _serialize(entry, columns)) for entry in dictionary.entries]
     if sort:
         rows.sort(key=lambda row: (row[0].reading, -row[0].priority, row[0].surface, row[1]))
-    metadata = {"format": "yomi/0.1", "language": "ja", **dictionary.metadata}
+    metadata = {"format": "yomi/0.2", "language": "ja", **dictionary.metadata}
     if not str(metadata["format"]).startswith("yomi/0."):
-        metadata["format"] = "yomi/0.1"
+        metadata["format"] = "yomi/0.2"
     lines = []
     for key in METADATA_ORDER + sorted(k for k in metadata if k not in METADATA_ORDER):
         if metadata.get(key):

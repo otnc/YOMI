@@ -2,14 +2,14 @@
 
 YOMI (Yomi-based, Open, Mergeable, Interchangeable) は、日本語IMEの辞書交換形式です。仕様案と、既存形式との相互変換ツールの参照実装を含みます。
 
-状態: ドラフト 0.1。互換性は保証しません。
+状態: ドラフト 0.2。互換性は保証しません。
 
 ## 形式
 
 UTF-8のTSVにメタデータヘッダを付けた形です。
 
 ```text
-# format: yomi/0.1
+# format: yomi/0.2
 # name: example-user-dictionary
 # language: ja
 # license: CC0-1.0
@@ -25,6 +25,7 @@ UTF-8のTSVにメタデータヘッダを付けた形です。
 - 短縮よみ、抑制、予測専用などの振る舞いはフラグで表します
 - ext はJSONオブジェクトで、標準キーとエンジン固有情報の置き場です
 - 未知のメタデータ、列、品詞、フラグ、extキーは保持します
+- 入力言語と表記の言語をエントリごとに指定できます
 - 正規形 (canonical form) が定義されており、`--fmt` で整形、`--check` で検証できます
 
 仕様の詳細は [SPEC.md](SPEC.md) を参照してください。

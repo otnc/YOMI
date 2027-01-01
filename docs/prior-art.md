@@ -50,7 +50,7 @@ YOMIの設計にあたり調査した前例と、採用した点・しなかっ�
 
 品詞は74種で文語活用や特殊音便まで含む。抑制は独立フラグ、推測候補の追加フラグ、大文字小文字区別、複数コメントを持つ。
 
-採用: suggestion-also、case-sensitive フラグ。品詞登録簿の細分の参考。文語活用は v0.1 対象外とし原文保持で往復させる判断。
+採用: suggestion-also、case-sensitive フラグ。品詞登録簿の細分の参考。文語活用は v0.2 対象外とし原文保持で往復させる判断。
 参考: https://atok.com/other/support/howtouse/mac/shrd/shrd_hinsi.htm
 
 ### Microsoft IME

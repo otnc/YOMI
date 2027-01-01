@@ -19,6 +19,8 @@ type exporter struct {
 	target string
 	// encoding is only used for the coding cookie of SKK files.
 	encoding string
+	// language is the input language of entries that do not name one.
+	language string
 }
 
 var writers = map[string]func(*exporter, []*Entry) string{
@@ -42,7 +44,7 @@ func isBidiControl(c rune) bool {
 }
 
 func isForbidden(c rune) bool {
-	return (c < 0x20 && c != '\t' && c != '\n' && c != '\r') || c == 0x7f || isBidiControl(c)
+	return (c < 0x20 && c != '\t' && c != '\n' && c != '\r') || (c >= 0x7f && c <= 0x9f) || isBidiControl(c)
 }
 
 func isOneLineText(text string) bool {
@@ -66,14 +68,18 @@ type wordKey struct{ reading, surface string }
 func wordKeyOf(e *Entry) wordKey { return wordKey{norm.NFC.String(e.Reading), e.Surface} }
 
 func (x *exporter) selectWritable(entries []*Entry, rules exportRules) []*Entry {
-	suppressed := map[wordKey]bool{}
+	suppressed := map[wordKey][]string{}
 	for _, e := range entries {
 		if e.hasFlag("suppress") {
-			suppressed[wordKeyOf(e)] = true
+			key := wordKeyOf(e)
+			suppressed[key] = append(suppressed[key], languageOf(e, x.language))
 		}
 	}
 	return slices.DeleteFunc(slices.Clone(entries), func(e *Entry) bool {
-		code, message := x.skipReason(e, suppressed[wordKeyOf(e)], rules)
+		isSuppressed := slices.ContainsFunc(suppressed[wordKeyOf(e)], func(language string) bool {
+			return languagesOverlap(language, languageOf(e, x.language))
+		})
+		code, message := x.skipReason(e, isSuppressed, rules)
 		if code != "" {
 			x.loseFrom(e, code, "", nil, message)
 		}
@@ -86,6 +92,8 @@ func (x *exporter) skipReason(e *Entry, isSuppressed bool, rules exportRules) (c
 	switch {
 	case isSuppress && !slices.Contains(suppressTargets, x.target):
 		return "suppress", fmt.Sprintf("{n} suppress entries skipped: %s has no way to express them", x.target)
+	case isSuppress && !languagesOverlap(languageOf(e, x.language), x.language):
+		return "suppress", fmt.Sprintf("{n} suppress entries for another input language skipped: %s would apply them to every language", x.target)
 	case isSuppressed && !slices.Contains(suppressTargets, x.target):
 		return "suppressed-entry", "{n} entries skipped: a suppress entry hides the same reading and surface"
 	case !isSuppress && e.hasFlag("suggestion-only") && !slices.Contains(suggestionOnlyTargets, x.target):
@@ -205,9 +213,23 @@ func oneLineExt(e *Entry, key string) string {
 	return ""
 }
 
+// mozcFieldLimit is the UTF-8 size above which Mozc refuses to register a user dictionary entry.
+const mozcFieldLimit = 300
+
+func rejectMozcUnwritable(e *Entry) string {
+	if len(e.Reading) > mozcFieldLimit || len(e.Surface) > mozcFieldLimit {
+		return fmt.Sprintf("reading or surface is longer than %d bytes", mozcFieldLimit)
+	}
+	return rejectCommentReading("#")(e)
+}
+
 func (x *exporter) writeTsvUser(entries []*Entry) string {
 	isMeltype := x.target == "meltype-user"
 	rules := exportRules{annotation: !isMeltype, pos: true, unwritable: rejectCommentReading("#")}
+	hasMozcLimit := x.target == "mozc" || x.target == "tsv-user"
+	if hasMozcLimit {
+		rules.unwritable = rejectMozcUnwritable
+	}
 	if isMeltype {
 		rules.carriedExt = func(e *Entry) []string {
 			if oneLineExt(e, "category") == "" {
@@ -222,6 +244,11 @@ func (x *exporter) writeTsvUser(entries []*Entry) string {
 		fourth := e.Annotation
 		if isMeltype {
 			fourth = oneLineExt(e, "category")
+		}
+		if hasMozcLimit && len(fourth) > mozcFieldLimit {
+			x.loseFrom(e, "annotation", "annotation", fourth,
+				fmt.Sprintf("{n} annotations are longer than %d bytes, which %s refuses, and are lost", mozcFieldLimit, x.target))
+			fourth = ""
 		}
 		if fourth != "" {
 			cells = append(cells, fourth)

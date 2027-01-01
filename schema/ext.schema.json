@@ -2,7 +2,7 @@
   "$id": "https://github.com/otnc/YOMI/schema/ext.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": true,
-  "description": "Standard ext keys for YOMI 0.1. Unknown keys and x- prefixed keys must be preserved by converters.",
+  "description": "Standard ext keys for YOMI 0.2. Unknown keys and x- prefixed keys must be preserved by converters.",
   "properties": {
     "accent": {
       "type": "object"
@@ -64,6 +64,11 @@
     "id": {
       "type": "string"
     },
+    "language": {
+      "description": "Input language in which the entry is active, as a BCP 47 tag, or * for all. Defaults to the language metadata.",
+      "pattern": "^\\*$|^([A-Za-z]{2,8}|[Xx])(-[A-Za-z0-9]{1,8})*$",
+      "type": "string"
+    },
     "lemma_reading": {
       "type": "string"
     },
@@ -117,6 +122,11 @@
       "type": "string"
     },
     "stem_surface": {
+      "type": "string"
+    },
+    "surface_language": {
+      "description": "Language of the surface, as a BCP 47 tag.",
+      "pattern": "^([A-Za-z]{2,8}|[Xx])(-[A-Za-z0-9]{1,8})*$",
       "type": "string"
     },
     "template": {

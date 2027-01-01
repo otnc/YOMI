@@ -328,7 +328,7 @@ func mapPos(name string) mappedPos {
 			return mappedPos{pos: "verb.godan." + id, known: true}
 		}
 	}
-	// The registry leaves out classical conjugation in v0.1, so only the coarse category is mapped and the name itself stays in ext.
+	// The registry leaves out classical conjugation in v0.2, so only the coarse category is mapped and the name itself stays in ext.
 	if classicalRe.MatchString(name) {
 		if strings.HasPrefix(name, "形容詞") {
 			return mappedPos{pos: "adjective.i"}

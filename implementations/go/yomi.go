@@ -1,4 +1,4 @@
-// Package yomi is the reference implementation of YOMI, the Open IME Dictionary Format (draft 0.1). It reads and writes YOMI files and converts between them and existing dictionary formats. Values that an output cannot hold are reported, never dropped without notice. See ../../SPEC.md.
+// Package yomi is the reference implementation of YOMI, the Open IME Dictionary Format (draft 0.2). It reads and writes YOMI files and converts between them and existing dictionary formats. Values that an output cannot hold are reported, never dropped without notice. See ../../SPEC.md.
 //
 // Use [Convert] for whole files:
 //
@@ -20,6 +20,11 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
+)
+
+const (
+	currentMinor  = 2
+	currentFormat = "yomi/0.2"
 )
 
 // Columns are the standard columns in canonical order.
@@ -212,7 +217,7 @@ func (d *Dictionary) parseRow(text string, columns []string, line int) *Entry {
 func (d *Dictionary) checkFormat() error {
 	declared := d.Metadata["format"]
 	if declared == "" {
-		d.warn("format declaration is missing; read as yomi/0.1")
+		d.warn("format declaration is missing; read as " + currentFormat)
 		return nil
 	}
 	version := formatRe.FindStringSubmatch(declared)
@@ -222,8 +227,8 @@ func (d *Dictionary) checkFormat() error {
 	if version[1] != "0" {
 		return fmt.Errorf("unsupported YOMI major version %s (this converter supports yomi/0.x)", version[1])
 	}
-	if minor, err := strconv.Atoi(version[2]); err != nil || minor > 1 {
-		d.warnf("%s is newer than this converter (yomi/0.1); unknown elements are preserved", declared)
+	if minor, err := strconv.Atoi(version[2]); err != nil || minor > currentMinor {
+		d.warnf("%s is newer than this converter (%s); unknown elements are preserved", declared, currentFormat)
 	}
 	return nil
 }
@@ -277,10 +282,10 @@ func (d *Dictionary) SortCanonically() {
 
 // WriteYomi writes the dictionary in its current entry order. Call [Dictionary.SortCanonically] first to get the canonical form.
 func WriteYomi(d *Dictionary) string {
-	metadata := map[string]string{"format": "yomi/0.1", "language": "ja"}
+	metadata := map[string]string{"format": currentFormat, "language": "ja"}
 	maps.Copy(metadata, d.Metadata)
 	if !strings.HasPrefix(metadata["format"], "yomi/0.") {
-		metadata["format"] = "yomi/0.1"
+		metadata["format"] = currentFormat
 	}
 	others := slices.DeleteFunc(slices.Sorted(maps.Keys(metadata)), func(key string) bool {
 		return slices.Contains(metadataOrder, key)

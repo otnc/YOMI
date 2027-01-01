@@ -10,7 +10,7 @@ import (
 	"unicode/utf8"
 )
 
-const header = "# format: yomi/0.1\n# columns: reading surface pos priority flags annotation comment ext\n"
+const header = "# format: yomi/0.2\n# columns: reading surface pos priority flags annotation comment ext\n"
 
 func hasWarning(r *Result, part string) bool {
 	return slices.ContainsFunc(r.Warnings(), func(w string) bool { return strings.Contains(w, part) })
@@ -44,6 +44,12 @@ func TestExport(t *testing.T) {
 		{"fields with line breaks are skipped", "かんじ\t漢字\\nにせ\\t偽行\tnoun\t0\nよみ\t表記\tnoun\t0\n", "mozc", "よみ\t表記\t名詞\n"},
 		{"category cannot inject a column", `た	田	noun	0				{"category":"a\tb"}` + "\n", "meltype-user", "た\t田\t名詞\n"},
 		{"readings that look like comments are skipped", "\\#あ\t亜\tnoun\t0\n", "mozc", ""},
+		{"suppress applies only where the input languages overlap", "あ\t亜\tnoun\t0\nあ\t亜\tnoun\t0\tsuppress\t\t\t{\"language\":\"en\"}\n", "mozc-system", "あ\t0\t0\t9000\t亜\n"},
+		{"a broader language tag covers a regional one", "あ\t亜\tnoun\t0\t\t\t\t{\"language\":\"ja-JP\"}\nあ\t亜\tnoun\t0\tsuppress\n", "mozc-system", ""},
+		{"suppress for another language does not leak", "あ\t亜\tnoun\t0\tsuppress\t\t\t{\"language\":\"en\"}\n", "mozc", ""},
+		{"Mozc accepts 300 bytes", strings.Repeat("あ", 100) + "\t亜\tnoun\t0\n", "mozc", strings.Repeat("あ", 100) + "\t亜\t名詞\n"},
+		{"Mozc refuses more than 300 bytes", strings.Repeat("あ", 100) + "a\t亜\tnoun\t0\nい\t" + strings.Repeat("胃", 101) + "\tnoun\t0\n", "mozc", ""},
+		{"a long annotation does not cost the entry", "あ\t亜\tnoun\t0\t\t" + strings.Repeat("注", 101) + "\n", "mozc", "あ\t亜\t名詞\n"},
 		{"macOS names", "かく\t書く\tverb.godan.ka\t0\nかいしゃ\t会,社\tproper-noun.organization\t0\n", "macos-additional", "かく,書く,カ行五段,,\nかいしゃ,\"会,社\",組織名,,\n"},
 		{"Microsoft IME names are rounded", "かく\t書く\tverb.godan.ka\t0\n", "msime", "かく\t書く\t名詞\n"},
 	}
@@ -58,7 +64,7 @@ func TestExport(t *testing.T) {
 
 func TestLossesAreReported(t *testing.T) {
 	rows := "あ\t亜\tproper-noun.work\t5\trare\tA\tC\t{\"x-foo\":1}\tE\n"
-	input := "# format: yomi/0.1\n# license: MIT\n# attribution: X\n# x-key: v\n" +
+	input := "# format: yomi/0.2\n# license: MIT\n# attribution: X\n# x-key: v\n" +
 		"# columns: reading surface pos priority flags annotation comment ext extra\n" + rows
 	r := mustConvert(t, input, Options{To: "meltype-user"})
 	for _, want := range [][2]string{
@@ -103,9 +109,9 @@ func TestReaderLossesAreReported(t *testing.T) {
 		{"mozc-system", "あ\tx\t1\t1\t亜\n", "invalid-line"},
 		{"anthy", "あ 亜\n", "invalid-line"},
 		{"macos-plist", "<plist><dict><key>phrase</key><string>亜</string></dict></plist>", "empty-field"},
-		{"yomi", "# format: yomi/0.1\n# free comment\nあ\t亜\n", "comment-line"},
-		{"yomi", "# format: yomi/0.1\nあ\t亜\n# license: MIT\n", "comment-line"},
-		{"yomi", "# format: yomi/0.1\nあ\t亜\tnoun\t1e9\n", "invalid-priority"},
+		{"yomi", "# format: yomi/0.2\n# free comment\nあ\t亜\n", "comment-line"},
+		{"yomi", "# format: yomi/0.2\nあ\t亜\n# license: MIT\n", "comment-line"},
+		{"yomi", "# format: yomi/0.2\nあ\t亜\tnoun\t1e9\n", "invalid-priority"},
 	} {
 		r := mustConvert(t, test.input, Options{From: test.from})
 		if !slices.ContainsFunc(r.Losses, func(l Loss) bool { return l.Code == test.code }) {
@@ -118,13 +124,13 @@ func TestYomiWarnings(t *testing.T) {
 	for part, input := range map[string]string{
 		"format declaration is missing": "あ\t亜\n",
 		"is newer than":                 "# format: yomi/0.9\nあ\t亜\n",
-		"duplicate columns":             "# format: yomi/0.1\n# columns: reading surface reading\nあ\t亜\tい\n",
-		"missing required column":       "# format: yomi/0.1\n# columns: reading\nあ\n",
+		"duplicate columns":             "# format: yomi/0.2\n# columns: reading surface reading\nあ\t亜\tい\n",
+		"missing required column":       "# format: yomi/0.2\n# columns: reading\nあ\n",
 		"unknown flag":                  header + "あ\t亜\tnoun\t0\tnope\n",
 		"unknown part of speech":        header + "あ\t亜\tnope\t0\n",
 		"unknown escape":                header + "あ\t亜\\q\tnoun\t0\n",
 		"reading is not NFC":            header + "か\u3099\t蛾\tnoun\t0\n",
-		"x-extra-1":                     "# format: yomi/0.1\n# columns: reading surface\nあ\t亜\t余分\n",
+		"x-extra-1":                     "# format: yomi/0.2\n# columns: reading surface\nあ\t亜\t余分\n",
 	} {
 		if r := mustConvert(t, input, Options{From: "yomi"}); !hasWarning(r, part) {
 			t.Errorf("no warning %q: %q", part, r.Warnings())
@@ -232,7 +238,7 @@ func TestDetectFormat(t *testing.T) {
 	for want, text := range map[string]string{
 		"skk": "かんじ /漢字/\n", "anthy": "かんじ #T35*300 漢字\n", "mozc-system": "あ\t1\t2\t3\t亜\n",
 		"atok": "!ATOK_TANGO_TEXT_HEADER_1\n", "macos-additional": "あ,亜,名詞,,\n",
-		"tsv-user": "あ\t亜\t名詞\n", "yomi": "# name: x\n# format: yomi/0.1\n",
+		"tsv-user": "あ\t亜\t名詞\n", "yomi": "# name: x\n# format: yomi/0.2\n",
 		"macos-plist": "<plist version=\"1.0\"><key>phrase</key></plist>",
 	} {
 		if got := DetectFormat(text); got != want {
@@ -270,5 +276,55 @@ func TestLargeSkkDictionary(t *testing.T) {
 	}
 	if r := mustConvert(t, input.String(), Options{To: "skk"}); !strings.Contains(r.Text, "よみ59999 /表記59999/") {
 		t.Error("the last entry is missing")
+	}
+}
+
+func TestVerbReadingWarnings(t *testing.T) {
+	tests := []struct {
+		name, row string
+		want      bool
+	}{
+		{"wrong row", "ぐぐ\tググ\tverb.godan.ra\t0", true},
+		{"dictionary form", "ぐぐる\tググる\tverb.godan.ra\t0", false},
+		{"katakana ending", "サボル\tサボる\tverb.godan.ra\t0", false},
+		{"decomposed kana", "およく\u3099\t泳ぐ\tverb.godan.ga\t0", false},
+		{"stem flag", "か\t書\tverb.godan.ka\t0\tokurigana-stem", false},
+		{"inflected form", "かき\t書き\tverb.godan.ka\t0\tinflected", false},
+		{"irregular verb", "あい\t愛\tverb.suru\t0", true},
+		{"unspecified conjugation", "かき\t書き\tverb\t0", false},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			result := mustConvert(t, header+test.row+"\n", Options{})
+			if got := hasWarning(result, "dictionary form"); got != test.want {
+				t.Errorf("warned = %v, want %v: %q", got, test.want, result.Warnings())
+			}
+			if !strings.Contains(result.Text, test.row) {
+				t.Errorf("entry was changed: %q", result.Text)
+			}
+		})
+	}
+}
+
+func TestLanguageTags(t *testing.T) {
+	for tag, valid := range map[string]bool{"ja": true, "zh-Hant-TW": true, "*": true, "123": false, "ja_JP": false, "": false} {
+		result := mustConvert(t, header+"あ\t亜\tnoun\t0\t\t\t\t{\"language\":\""+tag+"\"}\n", Options{})
+		if got := !hasWarning(result, "BCP 47"); got != valid {
+			t.Errorf("%q: valid = %v, want %v", tag, got, valid)
+		}
+	}
+}
+
+func TestDedupeKeepsInputLanguagesApart(t *testing.T) {
+	rows := "あ\t亜\tnoun\t0\nあ\t亜\tnoun\t0\t\t\t\t{\"language\":\"JA\"}\nあ\t亜\tnoun\t0\t\t\t\t{\"language\":\"en\"}\n"
+	if got := len(mustConvert(t, header+rows, Options{Dedupe: true}).Entries); got != 2 {
+		t.Errorf("got %d entries, want the two Japanese ones merged and the English one apart", got)
+	}
+}
+
+func TestOlderMinorVersionIsReadWithoutWarning(t *testing.T) {
+	text := "# format: yomi/0.1\n# columns: reading surface\nあ\t亜\n"
+	if warnings := mustConvert(t, text, Options{}).Warnings(); len(warnings) > 0 {
+		t.Errorf("unexpected warnings: %q", warnings)
 	}
 }
