@@ -1,12 +1,17 @@
 import base64
 import json
 import pathlib
+import sys
 import tempfile
 import unittest
 
 import yomi
 
-ROOT = pathlib.Path(__file__).parent.parent.parent
+ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
+sys.path.insert(0, str(ROOT / "examples"))
+
+import minimal_reader  # noqa: E402
+
 VECTORS = json.loads((ROOT / "testdata/conformance.json").read_text("utf-8"))
 
 
@@ -29,6 +34,29 @@ class ConformanceTest(unittest.TestCase):
                     text = yomi.write_yomi(read(vector))
                     rows = [line for line in text.split("\n")[:-1] if not line.startswith("#")]
                     self.assertEqual(rows, vector["expected"])
+
+
+class MinimalReaderTest(unittest.TestCase):
+    def test_reads_the_same_entries_as_the_full_reader(self):
+        files = [path.read_bytes() for path in (ROOT / "examples").glob("*.yomi.tsv")]
+        vectors = [vector["input"].encode() for vector in VECTORS if vector["kind"] == "canonical"]
+        for data in files + vectors:
+            with self.subTest(data.decode()[:200]):
+                expected = [(e.reading, e.surface, e.pos, e.priority, set(e.flags), e.annotation)
+                            for e in yomi.parse_yomi(data.decode()).entries]
+                actual = [tuple(entry.values()) for entry in minimal_reader.read_yomi(data, lambda _: None)]
+                self.assertEqual(actual, expected)
+
+    def test_rejects_what_the_full_reader_rejects(self):
+        for vector in (v for v in VECTORS if v["kind"] == "reject"):
+            raw = base64.b64decode(vector["input_base64"]) if "input_base64" in vector else vector["input"].encode()
+            with self.subTest(vector["name"]), self.assertRaises(ValueError):
+                list(minimal_reader.read_yomi(raw))
+
+    def test_suppress_hides_the_surface_for_every_part_of_speech(self):
+        entries = list(minimal_reader.read_yomi(
+            "# format: yomi/0.2\nあ\t低\tnoun\t-1\nあ\t高\tnoun\t1\nあ\t消\tnoun\t9\nあ\t消\tunknown\t0\tsuppress\n".encode()))
+        self.assertEqual(minimal_reader.candidates(entries, "あ"), ["高", "低"])
 
 
 class CommandTest(unittest.TestCase):
