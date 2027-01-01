@@ -1,0 +1,31 @@
+name: release
+
+# A version tag publishes a release. A manual run only builds the files, to check them before tagging.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: implementations/go/go.mod
+          cache-dependency-path: implementations/go/go.sum
+      - run: go test ./...
+        working-directory: implementations/go
+      - run: sh scripts/build-release.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: dist/
+      - if: github.ref_type == 'tag'
+        run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --prerelease --title "YOMI ${GITHUB_REF_NAME#v}" --notes "変更点は CHANGELOG.md を参照してください。"
+        env:
+          GH_TOKEN: ${{ github.token }}

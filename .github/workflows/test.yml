@@ -8,15 +8,15 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: implementations/go/go.mod
           cache-dependency-path: implementations/go/go.sum
       - run: go vet . ./cmd/... && go test ./...
         working-directory: implementations/go
       - run: sh scripts/build-wasm.sh
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: python3 -m unittest
