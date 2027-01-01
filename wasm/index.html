@@ -1,81 +1,95 @@
 <!DOCTYPE html>
-<html lang="ja">
+<html lang="ja" data-webtui-theme="catppuccin-mocha">
 <head>
 <meta charset="utf-8">
-<title>YOMI converter (WebAssembly)</title>
-<style>
-  body { font-family: sans-serif; margin: 2rem; }
-  textarea { width: 100%; height: 12rem; font-family: monospace; }
-</style>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YOMI 辞書コンバーター</title>
+<meta name="description" content="Mozc、Google日本語入力、Microsoft IME、ATOK、SKK、macOSなどのIME辞書を、ブラウザの中で相互に変換します。">
+<link rel="stylesheet" href="vendor/webtui/webtui.css">
+<link rel="stylesheet" href="vendor/webtui/catppuccin.css">
+<link rel="stylesheet" href="app.css">
+<script src="theme.js"></script>
 </head>
 <body>
-<h1>YOMI converter</h1>
-<p>Go実装をWebAssembly化した変換器です。入力はブラウザの外へ送信されません。</p>
-<p><label>ファイル <input type="file" id="file"></label> 選ばない場合は下の入力欄を変換します。</p>
-<label>入力形式
-  <select id="from">
-    <option value="auto" selected>自動判定</option>
-    <option value="yomi">YOMI</option>
-    <option value="mozc">Mozc / Google日本語入力 ユーザー辞書</option>
-    <option value="msime">Microsoft IME ユーザー辞書</option>
-    <option value="meltype-user">Meltype ユーザー辞書</option>
-    <option value="mozc-system">Mozc システム辞書</option>
-    <option value="atok">ATOK 単語ファイル</option>
-    <option value="skk">SKK-JISYO</option>
-    <option value="anthy">Anthy 辞書ソース</option>
-    <option value="macos-plist">macOS ユーザー辞書 (plist)</option>
-    <option value="macos-additional">macOS 追加辞書 (CSV)</option>
-  </select>
-</label>
-<label>出力形式
-  <select id="to">
-    <option value="yomi" selected>YOMI</option>
-    <option value="mozc">Mozc / Google日本語入力 ユーザー辞書</option>
-    <option value="msime">Microsoft IME ユーザー辞書</option>
-    <option value="meltype-user">Meltype ユーザー辞書</option>
-    <option value="mozc-system">Mozc システム辞書</option>
-    <option value="atok">ATOK 単語ファイル</option>
-    <option value="skk">SKK-JISYO</option>
-    <option value="anthy">Anthy 辞書ソース</option>
-    <option value="macos-plist">macOS ユーザー辞書 (plist)</option>
-    <option value="macos-additional">macOS 追加辞書 (CSV)</option>
-  </select>
-</label>
-<textarea id="input" aria-label="入力">かんじ /漢字;基本用語/感じ/
+<header class="masthead">
+  <div>
+    <h1>YOMI 辞書コンバーター</h1>
+    <p>IMEの辞書を相互に変換します。辞書はブラウザの外へ送信されません。</p>
+  </div>
+  <nav aria-label="関連リンクと表示">
+    <a href="https://github.com/otnc/YOMI">GitHub</a>
+    <button type="button" id="theme" size-="small" variant-="background1">配色を切り替え</button>
+  </nav>
+</header>
+
+<main>
+  <form id="converter">
+    <section class="pane" id="source" box-="round" shear-="top" aria-labelledby="source-title">
+      <h2 id="source-title"><span is-="badge" variant-="background0">入力</span></h2>
+      <label class="field">形式
+        <select id="from" is-="input">
+          <option value="auto" selected>自動判定</option>
+          <option value="mozc">Mozc / Google日本語入力</option>
+          <option value="msime">Microsoft IME</option>
+          <option value="atok">ATOK 単語ファイル</option>
+          <option value="macos-plist">macOS ユーザー辞書 (plist)</option>
+          <option value="macos-additional">macOS 追加辞書 (CSV)</option>
+          <option value="meltype-user">Meltype</option>
+          <option value="skk">SKK-JISYO</option>
+          <option value="yomi">YOMI</option>
+          <option value="mozc-system">Mozc システム辞書</option>
+          <option value="anthy">Anthy 辞書ソース</option>
+        </select>
+      </label>
+      <label class="field">ファイル (ここへドロップもできます)
+        <input type="file" id="file">
+      </label>
+      <label class="field" id="input-field">または、辞書の中身を貼り付け
+        <textarea id="input" spellcheck="false">かんじ /漢字;基本用語/感じ/
 たなか /田中/
 </textarea>
-<button id="convert" disabled>変換</button>
-<a id="download" hidden download="dictionary">変換結果を保存</a>
-<pre id="messages" role="status"></pre>
-<textarea id="output" aria-label="出力" readonly></textarea>
+      </label>
+      <div id="chosen" hidden>
+        <p id="chosen-name"></p>
+        <button type="button" id="clear-file" size-="small" variant-="background2">ファイルを外す</button>
+      </div>
+    </section>
+
+    <section class="pane" box-="round" shear-="top" aria-labelledby="target-title">
+      <h2 id="target-title"><span is-="badge" variant-="background0">出力</span></h2>
+      <label class="field">形式
+        <select id="to" is-="input">
+          <option value="yomi" selected>YOMI</option>
+          <option value="mozc">Mozc / Google日本語入力</option>
+          <option value="msime">Microsoft IME</option>
+          <option value="atok">ATOK 単語ファイル</option>
+          <option value="macos-plist">macOS ユーザー辞書 (plist)</option>
+          <option value="macos-additional">macOS 追加辞書 (CSV)</option>
+          <option value="meltype-user">Meltype</option>
+          <option value="skk">SKK-JISYO</option>
+          <option value="mozc-system">Mozc システム辞書</option>
+          <option value="anthy">Anthy 辞書ソース</option>
+        </select>
+      </label>
+      <button id="convert" variant-="mauve" disabled>読み込み中</button>
+      <label class="field grow">変換結果
+        <textarea id="output" readonly spellcheck="false"></textarea>
+      </label>
+      <p id="preview-note" hidden>長いため、先頭だけを表示しています。保存とコピーには全体が含まれます。</p>
+      <div class="actions" id="actions" hidden>
+        <a id="download" is-="button" variant-="background2">ファイルに保存</a>
+        <button type="button" id="copy" variant-="background2">コピー</button>
+      </div>
+    </section>
+  </form>
+
+  <section class="pane" id="log" box-="round" shear-="top" aria-labelledby="log-title">
+    <h2 id="log-title"><span is-="badge" variant-="background0">結果</span></h2>
+    <p id="status" role="status"></p>
+    <ul id="warnings"></ul>
+  </section>
+</main>
 <script src="wasm_exec.js"></script>
-<script>
-  const byId = (id) => document.getElementById(id);
-  const extensions = { yomi: "yomi.tsv", "macos-plist": "plist", "macos-additional": "csv" };
-  const go = new Go();
-  WebAssembly.instantiateStreaming(fetch("yomi.wasm"), go.importObject)
-    .then((result) => {
-      go.run(result.instance);
-      byId("convert").disabled = false;
-    })
-    .catch(() => {
-      byId("messages").textContent = "変換器を読み込めませんでした。ページを再読み込みしてください。";
-    });
-  byId("convert").addEventListener("click", async () => {
-    const [file] = byId("file").files;
-    const input = file
-      ? new Uint8Array(await file.arrayBuffer())
-      : new TextEncoder().encode(byId("input").value);
-    const result = yomiConvert(input, byId("from").value, byId("to").value);
-    byId("messages").textContent = result.error ?? result.warnings.join("\n");
-    byId("output").value = result.text ?? "";
-    URL.revokeObjectURL(byId("download").href);
-    byId("download").hidden = !result.bytes;
-    if (result.bytes) {
-      byId("download").href = URL.createObjectURL(new Blob([result.bytes]));
-      byId("download").download = `dictionary.${extensions[byId("to").value] ?? "txt"}`;
-    }
-  });
-</script>
+<script src="app.js"></script>
 </body>
 </html>

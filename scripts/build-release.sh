@@ -21,5 +21,5 @@ for target in windows/amd64 windows/arm64 darwin/amd64 darwin/arm64 linux/amd64 
   rm -r "dist/$name"
 done
 sh scripts/build-wasm.sh
-(cd wasm && zip -q ../dist/yomi-convert-web.zip index.html yomi.wasm wasm_exec.js)
+(cd wasm && zip -qr ../dist/yomi-convert-web.zip .)
 (cd dist && sha256sum -- * > SHA256SUMS)

@@ -1,6 +1,6 @@
 //go:build js && wasm
 
-// Command wasm exposes the converter to JavaScript as globalThis.yomiConvert(bytes, from, to). The bytes are a Uint8Array. It returns { bytes, text, warnings }, or { error } when conversion fails.
+// Command wasm exposes the converter to JavaScript as globalThis.yomiConvert(bytes, from, to). The bytes are a Uint8Array. It returns { bytes, text, warnings, format, entries }, or { error } when conversion fails.
 package main
 
 import (
@@ -26,7 +26,8 @@ func convert(_ js.Value, args []js.Value) any {
 	for _, warning := range result.Warnings() {
 		warnings = append(warnings, warning)
 	}
-	return map[string]any{"bytes": output, "text": result.Text, "warnings": warnings}
+	return map[string]any{"bytes": output, "text": result.Text, "warnings": warnings,
+		"format": result.Format, "entries": len(result.Entries)}
 }
 
 func main() {

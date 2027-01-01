@@ -1,0 +1,80 @@
+/* Unlayered, so that these rules win over WebTUI's layers. */
+:root {
+  --font-family: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, "BIZ UDGothic", "Hiragino Sans", "Noto Sans Mono CJK JP", monospace;
+  --line-height: 1.5;
+  --box-border-color: var(--subtext0);
+  --accent: var(--mauve);
+  /* The theme's own value is below 4.5:1 on the light background. */
+  --foreground2: var(--subtext1);
+}
+
+/* Text on the theme's own value is below 4.5:1. */
+[data-webtui-theme="catppuccin-latte"] { --background2: var(--surface0); }
+
+body {
+  max-width: 76rem;
+  margin-inline: auto;
+  padding: 1lh 1rem 2lh;
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+
+[hidden] { display: none !important; }
+
+/* WebTUI removes every outline. */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.masthead, .masthead nav, .actions { display: flex; flex-wrap: wrap; align-items: center; }
+.masthead { justify-content: space-between; gap: 0.5lh 3ch; margin-bottom: 1lh; padding-inline: 1ch; }
+.masthead h1 { color: var(--accent); }
+.masthead nav { gap: 3ch; }
+.masthead a { display: inline-block; padding-block: 0.25lh; color: var(--foreground0); }
+#theme { height: 1.5lh; }
+
+#converter { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1lh 1ch; }
+@media (min-width: 52rem) {
+  #converter { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.pane { display: flex; flex-direction: column; gap: 0.75lh; padding-inline: 2.5ch; padding-bottom: 1.5lh; min-width: 0; }
+.pane h2 { margin-inline-start: -0.5ch; }
+.pane.dropping { --box-border-color: var(--accent); --box-border-width: 4px; }
+#log { margin-top: 1lh; }
+
+.field { display: flex; flex-direction: column; gap: 0.25lh; color: var(--foreground1); }
+#input-field, .grow { flex: 1; }
+.field select, .field textarea, .field input { width: 100%; min-width: 0; border: 1px solid var(--box-border-color); }
+.field select { height: 2lh; cursor: pointer; }
+.field textarea { flex: 1; min-height: 12lh; padding: 0.5lh 1ch; white-space: pre; overflow-wrap: normal; tab-size: 8; }
+.field input[type="file"] { height: 2lh; line-height: calc(2lh - 2px); background: var(--background1); color: var(--foreground0); font: inherit; }
+.field input[type="file"]::file-selector-button {
+  height: 100%;
+  margin-inline-end: 1ch;
+  padding-inline: 2ch;
+  border: none;
+  border-inline-end: 1px solid var(--box-border-color);
+  background: var(--background2);
+  color: var(--foreground0);
+  font: inherit;
+  cursor: pointer;
+}
+
+button, [is-~="button"] { cursor: pointer; text-decoration: none; }
+button:disabled { text-decoration: none; opacity: 0.6; }
+#convert { width: 100%; font-weight: var(--font-weight-bold); }
+.actions { gap: 0 2ch; }
+
+#chosen { display: flex; flex-direction: column; align-items: flex-start; gap: 0.5lh; }
+#clear-file { height: 1.5lh; }
+
+#status { color: var(--foreground0); }
+#status.error { color: var(--red); }
+#status.error::before { content: "エラー: "; font-weight: var(--font-weight-bold); }
+#warnings li { padding-inline-start: 2ch; text-indent: -2ch; }
+#warnings li::before { content: "! "; color: var(--accent); }
+#warnings:empty { display: none; }
+
+@media (hover: hover) {
+  button:not(:disabled):hover, [is-~="button"]:hover { filter: brightness(1.12); }
+  .masthead a:hover { color: var(--accent); }
+}
