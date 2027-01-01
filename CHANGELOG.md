@@ -1,12 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 (2027-01-02)
 
 仕様の変更はない。
 
 - 三方マージ `yomi-convert --merge` を追加。gitのマージドライバとして使える
 - 実装ガイド docs/implementing.md と、取り込みだけの最小の実装例 examples/minimal_reader.py を追加
 - ブラウザ版で、保存するファイルに形式に合った拡張子を付け、変換器を読み込めないときに知らせるようにした
+- ブラウザ版を https://otnc.github.io/YOMI/ で公開
+- Windows、macOS、Linux向けのビルド済みコマンドを配布
 
 ## 0.2.0 (2027-01-01)
 

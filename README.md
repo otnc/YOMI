@@ -43,7 +43,9 @@ SKK-JISYO.L、SKK-JISYO.geo、Mozcのシステム辞書の一部、合わせて4
 
 ## 変換ツール
 
-Go 1.27以上があれば、次のコマンドで入ります。
+インストールせずに試すなら、[ブラウザ版](https://otnc.github.io/YOMI/) を使えます。辞書はブラウザの外へ送信されません。
+
+コマンドは [Releases](https://github.com/otnc/YOMI/releases) からダウンロードできます。Go 1.27以上があれば、次のコマンドでも入ります。
 
 ```sh
 go install github.com/otnc/YOMI/implementations/go/cmd/yomi-convert@latest
@@ -77,7 +79,7 @@ yomi-convert --to atok --report report.json dictionary.yomi.tsv atok.txt
 
 suppressのように出力先で意味を表せないエントリは、通常のエントリとして書き出さず除外し、警告します。Mozcのシステム辞書では、`--id-def` に id.def を渡すと、左/右IDがどの版の値かをメタデータに記録します。
 
-同じ変換器をブラウザでも動かせます。`scripts/build-wasm.sh` が `wasm/` に静的ファイルを作ります。辞書はブラウザの外へ送信されません。
+ブラウザ版を自分のサーバーに置く場合は、`scripts/build-wasm.sh` が `wasm/` に作る静的ファイルを配置してください。
 
 ## gitで辞書を管理する
 
