@@ -1,0 +1,6 @@
+;; -*- mode: fundamental; coding: utf-8 -*-
+;; okuri-ari entries.
+かんがe /考/
+;; okuri-nasi entries.
+かんじ /漢字/感じ;feeling/幹事/
+たなか /田中/

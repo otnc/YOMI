@@ -1,0 +1,7 @@
+*.log
+.DS_Store
+wasm/*.wasm
+wasm/wasm_exec.js
+__pycache__/
+implementations/go/yomi-convert
+implementations/go/yomi-convert.exe

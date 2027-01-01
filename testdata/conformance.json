@@ -1,0 +1,158 @@
+[
+  {
+    "name": "compatibility ideographs are not normalized",
+    "kind": "canonical",
+    "input": "# format: yomi/0.1\n# language: ja\n# columns: reading surface pos priority flags annotation comment ext\n\u3058\u3093\u3058\u3083\t\ufa19\u793e\tnoun\t0\n\u3075\u304f\t\ufa1b\tnoun\t0\n",
+    "expected": "# format: yomi/0.1\n# language: ja\n# columns: reading surface pos priority flags annotation comment ext\n\u3058\u3093\u3058\u3083\t\ufa19\u793e\tnoun\t0\n\u3075\u304f\t\ufa1b\tnoun\t0\n"
+  },
+  {
+    "name": "decomposed kana is kept",
+    "kind": "canonical",
+    "input": "# format: yomi/0.1\n# language: ja\n# columns: reading surface pos priority flags annotation comment ext\n\u304b\u3099\t\u304b\u3099\tnoun\t0\n",
+    "expected": "# format: yomi/0.1\n# language: ja\n# columns: reading surface pos priority flags annotation comment ext\n\u304b\u3099\t\u304b\u3099\tnoun\t0\n"
+  },
+  {
+    "name": "variation selectors, ZWJ and half-width kana are kept",
+    "kind": "canonical",
+    "input": "# format: yomi/0.1\n# language: ja\n# columns: reading surface pos priority flags annotation comment ext\n\u3044\t\ud83d\udc69\u200d\u2695\ufe0f\tnoun\t0\n\u304b\t\uff76\tnoun\t0\n\u3064\t\u8fbb\udb40\udd00\tnoun\t0\n",
+    "expected": "# format: yomi/0.1\n# language: ja\n# columns: reading surface pos priority flags annotation comment ext\n\u3044\t\ud83d\udc69\u200d\u2695\ufe0f\tnoun\t0\n\u304b\t\uff76\tnoun\t0\n\u3064\t\u8fbb\udb40\udd00\tnoun\t0\n"
+  },
+  {
+    "name": "entries sort by code point, not by UTF-16 code unit",
+    "kind": "canonical",
+    "input": "# format: yomi/0.1\n# language: ja\n# columns: reading surface pos priority flags annotation comment ext\n\u3042\t\ud83d\ude00\tnoun\t0\n\u3042\t\uff01\tnoun\t0\n",
+    "expected": "# format: yomi/0.1\n# language: ja\n# columns: reading surface pos priority flags annotation comment ext\n\u3042\t\uff01\tnoun\t0\n\u3042\t\ud83d\ude00\tnoun\t0\n"
+  },
+  {
+    "name": "higher priority comes first",
+    "kind": "canonical",
+    "input": "# format: yomi/0.1\n# language: ja\n# columns: reading surface pos priority flags annotation comment ext\n\u3042\t\u4f4e\tnoun\t-5\n\u3042\t\u9ad8\tnoun\t10\n",
+    "expected": "# format: yomi/0.1\n# language: ja\n# columns: reading surface pos priority flags annotation comment ext\n\u3042\t\u9ad8\tnoun\t10\n\u3042\t\u4f4e\tnoun\t-5\n"
+  },
+  {
+    "name": "rows that differ only in ext have a fixed order",
+    "kind": "canonical",
+    "input": "# format: yomi/0.1\n# language: ja\n# columns: reading surface pos priority flags annotation comment ext\n\u3042\t\u4e9c\tnoun\t0\t\t\t\t{\"b\":1,\"a\":2}\n\u3042\t\u4e9c\tnoun\t0\t\t\t\t{\"a\":1,\"b\":2}\n",
+    "expected": "# format: yomi/0.1\n# language: ja\n# columns: reading surface pos priority flags annotation comment ext\n\u3042\t\u4e9c\tnoun\t0\t\t\t\t{\"a\":1,\"b\":2}\n\u3042\t\u4e9c\tnoun\t0\t\t\t\t{\"a\":2,\"b\":1}\n"
+  },
+  {
+    "name": "ext follows RFC 8785",
+    "kind": "canonical",
+    "input": "# format: yomi/0.1\n# language: ja\n# columns: reading surface pos priority flags annotation comment ext\n\u3042\t\u4e9c\tnoun\t0\t\t\t\t{ \"9\":1, \"10\":1.0, \"\uff01\":1, \"\ud83d\ude00\":1, \"h\":\"<\u2028\\u0041\\/>\", \"n\":[1E-7,0.10,-0,100] }\n",
+    "expected": "# format: yomi/0.1\n# language: ja\n# columns: reading surface pos priority flags annotation comment ext\n\u3042\t\u4e9c\tnoun\t0\t\t\t\t{\"10\":1,\"9\":1,\"h\":\"<\u2028A/>\",\"n\":[1e-7,0.1,0,100],\"\ud83d\ude00\":1,\"\uff01\":1}\n"
+  },
+  {
+    "name": "an integer beyond 2^53-1 keeps ext as raw text",
+    "kind": "canonical",
+    "input": "# format: yomi/0.1\n# language: ja\n# columns: reading surface pos priority flags annotation comment ext\n\u3042\t\u4e9c\tnoun\t0\t\t\t\t{\"n\":9007199254740993}\n",
+    "expected": "# format: yomi/0.1\n# language: ja\n# columns: reading surface pos priority flags annotation comment ext\n\u3042\t\u4e9c\tnoun\t0\t\t\t\t{\"x-raw-ext\":\"{\\\"n\\\":9007199254740993}\"}\n"
+  },
+  {
+    "name": "a duplicate key keeps ext as raw text",
+    "kind": "canonical",
+    "input": "# format: yomi/0.1\n# language: ja\n# columns: reading surface pos priority flags annotation comment ext\n\u3042\t\u4e9c\tnoun\t0\t\t\t\t{\"a\":1,\"a\":2}\n",
+    "expected": "# format: yomi/0.1\n# language: ja\n# columns: reading surface pos priority flags annotation comment ext\n\u3042\t\u4e9c\tnoun\t0\t\t\t\t{\"x-raw-ext\":\"{\\\"a\\\":1,\\\"a\\\":2}\"}\n"
+  },
+  {
+    "name": "a lone surrogate keeps ext as raw text",
+    "kind": "canonical",
+    "input": "# format: yomi/0.1\n# language: ja\n# columns: reading surface pos priority flags annotation comment ext\n\u3042\t\u4e9c\tnoun\t0\t\t\t\t{\"a\":\"\\ud800\"}\n",
+    "expected": "# format: yomi/0.1\n# language: ja\n# columns: reading surface pos priority flags annotation comment ext\n\u3042\t\u4e9c\tnoun\t0\t\t\t\t{\"x-raw-ext\":\"{\\\"a\\\":\\\"\\\\ud800\\\"}\"}\n"
+  },
+  {
+    "name": "an ext that is not an object is kept as raw text",
+    "kind": "canonical",
+    "input": "# format: yomi/0.1\n# language: ja\n# columns: reading surface pos priority flags annotation comment ext\n\u3042\t\u4e9c\tnoun\t0\t\t\t\t[1]\n",
+    "expected": "# format: yomi/0.1\n# language: ja\n# columns: reading surface pos priority flags annotation comment ext\n\u3042\t\u4e9c\tnoun\t0\t\t\t\t{\"x-raw-ext\":\"[1]\"}\n"
+  },
+  {
+    "name": "flags are a sorted set",
+    "kind": "canonical",
+    "input": "# format: yomi/0.1\n# language: ja\n# columns: reading surface pos priority flags annotation comment ext\n\u3042\t\u4e9c\tnoun\t0\tsuppress,rare,suppress\n",
+    "expected": "# format: yomi/0.1\n# language: ja\n# columns: reading surface pos priority flags annotation comment ext\n\u3042\t\u4e9c\tnoun\t0\trare,suppress\n"
+  },
+  {
+    "name": "escapes and a reading that starts with #",
+    "kind": "canonical",
+    "input": "# format: yomi/0.1\n# language: ja\n# columns: reading surface pos priority flags annotation comment ext\n\\#\u305f\t\u30bf\\t\u30d6\\n\\\\\tnoun\t0\n",
+    "expected": "# format: yomi/0.1\n# language: ja\n# columns: reading surface pos priority flags annotation comment ext\n\\#\u305f\t\u30bf\\t\u30d6\\n\\\\\tnoun\t0\n"
+  },
+  {
+    "name": "U+2028 and U+0085 do not end a line",
+    "kind": "canonical",
+    "input": "# format: yomi/0.1\n# language: ja\n# columns: reading surface pos priority flags annotation comment ext\n\u3042\t\u4e00\u2028\u4e8c\u0085\u4e09\tnoun\t0\n",
+    "expected": "# format: yomi/0.1\n# language: ja\n# columns: reading surface pos priority flags annotation comment ext\n\u3042\t\u4e00\u2028\u4e8c\u0085\u4e09\tnoun\t0\n"
+  },
+  {
+    "name": "omitted values are written out",
+    "kind": "canonical",
+    "input": "# format: yomi/0.1\n# columns: surface reading\n\u4e9c\t\u3042\n",
+    "expected": "# format: yomi/0.1\n# language: ja\n# columns: reading surface pos priority flags annotation comment ext\n\u3042\t\u4e9c\tunknown\t0\n"
+  },
+  {
+    "name": "metadata has a fixed order",
+    "kind": "canonical",
+    "input": "# x-b: 2\n# license: MIT\n# format: yomi/0.1\n# a: 1\n# name: n\n# columns: reading surface pos priority flags annotation comment ext\n\u3042\t\u4e9c\tnoun\t0\n",
+    "expected": "# format: yomi/0.1\n# name: n\n# language: ja\n# license: MIT\n# a: 1\n# x-b: 2\n# columns: reading surface pos priority flags annotation comment ext\n\u3042\t\u4e9c\tnoun\t0\n"
+  },
+  {
+    "name": "unknown columns, flags and IDs are kept",
+    "kind": "canonical",
+    "input": "# format: yomi/0.1\n# columns: future reading surface pos priority flags\n\u5024\t\u3042\t\u4e9c\tx-pos\t0\tx-flag\n",
+    "expected": "# format: yomi/0.1\n# language: ja\n# columns: reading surface pos priority flags annotation comment ext future\n\u3042\t\u4e9c\tx-pos\t0\tx-flag\t\t\t\t\u5024\n"
+  },
+  {
+    "name": "CRLF is read and LF is written",
+    "kind": "canonical",
+    "input": "# format: yomi/0.1\r\n# language: ja\r\n# columns: reading surface pos priority flags annotation comment ext\r\n\u3042\t\u4e9c\tnoun\t0\r\n",
+    "expected": "# format: yomi/0.1\n# language: ja\n# columns: reading surface pos priority flags annotation comment ext\n\u3042\t\u4e9c\tnoun\t0\n"
+  },
+  {
+    "name": "unknown major version",
+    "kind": "reject",
+    "input": "# format: yomi/9.0\n# columns: reading surface pos priority flags annotation comment ext\n\u3042\t\u4e9c\n"
+  },
+  {
+    "name": "unreadable format declaration",
+    "kind": "reject",
+    "input": "# format: yomi/latest\n# columns: reading surface pos priority flags annotation comment ext\n\u3042\t\u4e9c\n"
+  },
+  {
+    "name": "invalid UTF-8",
+    "kind": "reject",
+    "input_base64": "IyBmb3JtYXQ6IHlvbWkvMC4xCiMgbGFuZ3VhZ2U6IGphCiMgY29sdW1uczogcmVhZGluZyBzdXJmYWNlIHBvcyBwcmlvcml0eSBmbGFncyBhbm5vdGF0aW9uIGNvbW1lbnQgZXh0CuOBggn/CW5vdW4JMAo="
+  },
+  {
+    "name": "SKK octal escapes",
+    "kind": "rows",
+    "format": "skk",
+    "input": ";; okuri-nasi entries.\n\u3042 /(concat \"and\\057or\")/(concat \"a\\073b\");\u6ce8\u91c8/(\u682a)/\n",
+    "expected": [
+      "\u3042\tand/or\tunknown\t0\t\t\t\t{\"x-skk\":{\"expression\":\"(concat \\\"and\\\\057or\\\")\"}}",
+      "\u3042\ta;b\tunknown\t-1\t\t\u6ce8\u91c8\t\t{\"x-skk\":{\"expression\":\"(concat \\\"a\\\\073b\\\")\"}}",
+      "\u3042\t(\u682a)\tunknown\t-2"
+    ]
+  },
+  {
+    "name": "SKK okurigana and dynamic candidates",
+    "kind": "rows",
+    "format": "skk",
+    "input": ";; okuri-ari entries.\n\u304bk /\u66f8/\n;; okuri-nasi entries.\n\u304d\u3087\u3046 /(skk-current-date)/\u4eca\u65e5/\n",
+    "expected": [
+      "\u304b\t\u66f8\tunknown\t0\tokurigana-stem\t\t\t{\"x-skk\":{\"okuri\":\"k\"}}",
+      "\u304d\u3087\u3046\t\u4eca\u65e5\tunknown\t-1"
+    ]
+  },
+  {
+    "name": "user dictionary part-of-speech names",
+    "kind": "rows",
+    "format": "tsv-user",
+    "input": "\u304b\u3093\u3058\t\u6f22\u5b57\t\u540d\u8a5e\t\u57fa\u672c\u7528\u8a9e\n\u3042\u308a\t\u3042\u308a\u304c\u3068\u3046\t\u77ed\u7e2e\u3088\u307f\n\u304b\u3093\u3058\t\u611f\u3058\t\u6291\u5236\u5358\u8a9e\n\u3088\t\u4e88\t\u30b5\u30b8\u30a7\u30b9\u30c8\u306e\u307f\n",
+    "expected": [
+      "\u304b\u3093\u3058\t\u6f22\u5b57\tnoun\t0\t\t\u57fa\u672c\u7528\u8a9e\t\t{\"x-original-pos\":{\"format\":\"tsv-user\",\"name\":\"\u540d\u8a5e\",\"pos\":\"noun\"}}",
+      "\u3042\u308a\t\u3042\u308a\u304c\u3068\u3046\tunknown\t0\tabbreviation,standalone-only\t\t\t{\"x-original-pos\":{\"format\":\"tsv-user\",\"name\":\"\u77ed\u7e2e\u3088\u307f\",\"pos\":\"unknown\"}}",
+      "\u304b\u3093\u3058\t\u611f\u3058\tunknown\t0\tsuppress\t\t\t{\"x-original-pos\":{\"format\":\"tsv-user\",\"name\":\"\u6291\u5236\u5358\u8a9e\",\"pos\":\"unknown\"}}",
+      "\u3088\t\u4e88\tunknown\t0\tsuggestion-only\t\t\t{\"x-original-pos\":{\"format\":\"tsv-user\",\"name\":\"\u30b5\u30b8\u30a7\u30b9\u30c8\u306e\u307f\",\"pos\":\"unknown\"}}"
+    ]
+  }
+]

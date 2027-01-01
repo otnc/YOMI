@@ -1,0 +1,12 @@
+# format: yomi/0.1
+# name: example-system-dictionary
+# description: システム辞書ソースの例 (Level 2)
+# version: 2027-01-01
+# language: ja
+# license: CC0-1.0
+# columns: reading surface pos priority flags annotation comment ext
+かき	書き	verb.godan.ka	0	inflected			{"conjugation_form":"renyou","conjugation_type":"godan.ka","form_type":"inflected","lemma_reading":"かく","lemma_surface":"書く"}
+かなかんじへんかん	仮名漢字変換	noun	0				{"segments":[{"reading_length":2,"surface":"仮名"},{"reading_length":3,"surface":"漢字"},{"reading_length":4,"surface":"変換"}]}
+かんじ	感じ	noun	48				{"frequency":300,"frequency_source":"example-corpus","group_id":"kanji-2"}
+かんじ	漢字	noun	48				{"frequency":300,"frequency_source":"example-corpus","group_id":"kanji-1"}
+ぎっと	github	proper-noun.product	0				{"reading_type":"kana","spelling":"GitHub"}

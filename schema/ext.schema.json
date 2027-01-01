@@ -1,0 +1,215 @@
+{
+  "$id": "https://github.com/otnc/YOMI/schema/ext.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "description": "Standard ext keys for YOMI 0.1. Unknown keys and x- prefixed keys must be preserved by converters.",
+  "properties": {
+    "accent": {
+      "type": "object"
+    },
+    "action": {
+      "type": "object"
+    },
+    "author": {
+      "type": "string"
+    },
+    "category": {
+      "type": "string"
+    },
+    "conjugation_form": {
+      "type": "string"
+    },
+    "conjugation_type": {
+      "type": "string"
+    },
+    "connection": {
+      "properties": {
+        "left": {
+          "type": "string"
+        },
+        "meaning": {
+          "type": "string"
+        },
+        "right": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "created": {
+      "format": "date-time",
+      "type": "string"
+    },
+    "domain": {
+      "type": "string"
+    },
+    "form_type": {
+      "enum": [
+        "lemma",
+        "inflected",
+        "variant",
+        "abbreviation",
+        "phrase"
+      ]
+    },
+    "frequency": {
+      "type": "number"
+    },
+    "frequency_source": {
+      "type": "string"
+    },
+    "group_id": {
+      "type": "string"
+    },
+    "id": {
+      "type": "string"
+    },
+    "lemma_reading": {
+      "type": "string"
+    },
+    "lemma_surface": {
+      "type": "string"
+    },
+    "normalized_surface": {
+      "type": "string"
+    },
+    "okuri": {
+      "type": "string"
+    },
+    "pronunciation": {
+      "type": "string"
+    },
+    "reading_type": {
+      "enum": [
+        "kana",
+        "romaji",
+        "spelling",
+        "symbol",
+        "mixed"
+      ]
+    },
+    "segments": {
+      "items": {
+        "properties": {
+          "reading_length": {
+            "description": "Number of Unicode code points of the reading. The lengths add up to the whole reading.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "surface": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "surface"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "source": {
+      "type": "string"
+    },
+    "spelling": {
+      "type": "string"
+    },
+    "stem_reading": {
+      "type": "string"
+    },
+    "stem_surface": {
+      "type": "string"
+    },
+    "template": {
+      "type": "string"
+    },
+    "updated": {
+      "format": "date-time",
+      "type": "string"
+    },
+    "usage": {
+      "type": "string"
+    },
+    "variant_of": {
+      "type": "string"
+    },
+    "word_origin": {
+      "type": "string"
+    },
+    "x-anthy": {
+      "properties": {
+        "class": {
+          "pattern": "^[A-Za-z0-9]+$",
+          "type": "string"
+        },
+        "compound": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "x-mozc": {
+      "properties": {
+        "cost": {
+          "type": "integer"
+        },
+        "extra_columns": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "left_id": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "right_id": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "x-original-pos": {
+      "properties": {
+        "format": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "pos": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "format",
+        "name",
+        "pos"
+      ],
+      "type": "object"
+    },
+    "x-raw-ext": {
+      "type": "string"
+    },
+    "x-skk": {
+      "properties": {
+        "affix_marker": {
+          "enum": [
+            "prefix",
+            "suffix"
+          ]
+        },
+        "expression": {
+          "type": "string"
+        },
+        "okuri": {
+          "pattern": "^[a-z]$",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "title": "yomi ext object",
+  "type": "object"
+}

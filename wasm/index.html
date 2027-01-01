@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>YOMI converter (WebAssembly)</title>
+<style>
+  body { font-family: sans-serif; margin: 2rem; }
+  textarea { width: 100%; height: 12rem; font-family: monospace; }
+</style>
+</head>
+<body>
+<h1>YOMI converter</h1>
+<p>Go実装をWebAssembly化した変換器です。入力はブラウザの外へ送信されません。</p>
+<p><label>ファイル <input type="file" id="file"></label> 選ばない場合は下の入力欄を変換します。</p>
+<label>入力形式
+  <select id="from">
+    <option value="auto" selected>自動判定</option>
+    <option value="yomi">YOMI</option>
+    <option value="mozc">Mozc / Google日本語入力 ユーザー辞書</option>
+    <option value="msime">Microsoft IME ユーザー辞書</option>
+    <option value="meltype-user">Meltype ユーザー辞書</option>
+    <option value="mozc-system">Mozc システム辞書</option>
+    <option value="atok">ATOK 単語ファイル</option>
+    <option value="skk">SKK-JISYO</option>
+    <option value="anthy">Anthy 辞書ソース</option>
+    <option value="macos-plist">macOS ユーザー辞書 (plist)</option>
+    <option value="macos-additional">macOS 追加辞書 (CSV)</option>
+  </select>
+</label>
+<label>出力形式
+  <select id="to">
+    <option value="yomi" selected>YOMI</option>
+    <option value="mozc">Mozc / Google日本語入力 ユーザー辞書</option>
+    <option value="msime">Microsoft IME ユーザー辞書</option>
+    <option value="meltype-user">Meltype ユーザー辞書</option>
+    <option value="mozc-system">Mozc システム辞書</option>
+    <option value="atok">ATOK 単語ファイル</option>
+    <option value="skk">SKK-JISYO</option>
+    <option value="anthy">Anthy 辞書ソース</option>
+    <option value="macos-plist">macOS ユーザー辞書 (plist)</option>
+    <option value="macos-additional">macOS 追加辞書 (CSV)</option>
+  </select>
+</label>
+<textarea id="input" aria-label="入力">かんじ /漢字;基本用語/感じ/
+たなか /田中/
+</textarea>
+<button id="convert" disabled>変換</button>
+<a id="download" hidden download="dictionary">変換結果を保存</a>
+<pre id="messages" role="status"></pre>
+<textarea id="output" aria-label="出力" readonly></textarea>
+<script src="wasm_exec.js"></script>
+<script>
+  const go = new Go();
+  WebAssembly.instantiateStreaming(fetch("yomi.wasm"), go.importObject)
+    .then((result) => {
+      go.run(result.instance);
+      document.getElementById("convert").disabled = false;
+    });
+  const byId = (id) => document.getElementById(id);
+  byId("convert").addEventListener("click", async () => {
+    const [file] = byId("file").files;
+    const input = file
+      ? new Uint8Array(await file.arrayBuffer())
+      : new TextEncoder().encode(byId("input").value);
+    const result = yomiConvert(input, byId("from").value, byId("to").value);
+    byId("messages").textContent = result.error ?? result.warnings.join("\n");
+    byId("output").value = result.text ?? "";
+    URL.revokeObjectURL(byId("download").href);
+    byId("download").hidden = !result.bytes;
+    if (result.bytes) byId("download").href = URL.createObjectURL(new Blob([result.bytes]));
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+# format: yomi/0.1
+# name: example-user-dictionary
+# description: ユーザー辞書の例
+# language: ja
+# license: CC0-1.0
+# columns: reading surface pos priority flags annotation comment ext
+あり	ありがとうございます	phrase	10	abbreviation,standalone-only
+えもじ	😀	symbol.emoticon	0	candidate-only
+かく	書く	verb.godan.ka	0
+かんじ	感じ	unknown	0	suppress		誤変換抑止の例
+かんじ	漢字	noun	0		基本用語
+たなか	田中	proper-noun.person.family	10
+たべる	食べる	verb.ichidan	0
+よろ	よろしくお願いいたします。	phrase	0	abbreviation,standalone-only
