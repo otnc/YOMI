@@ -272,34 +272,56 @@ func (d *Dictionary) SortCanonically() {
 		lines[e] = serializeEntry(e, columns)
 	}
 	slices.SortStableFunc(d.Entries, func(a, b *Entry) int {
-		return cmp.Or(
-			cmp.Compare(a.Reading, b.Reading),
-			cmp.Compare(b.Priority, a.Priority),
-			cmp.Compare(a.Surface, b.Surface),
-			cmp.Compare(lines[a], lines[b]))
+		return cmp.Or(compareEntries(a, b), cmp.Compare(lines[a], lines[b]))
 	})
+}
+
+// compareEntries leaves entries that differ only in other fields equal. Callers compare their rows next.
+func compareEntries(a, b *Entry) int {
+	return cmp.Or(
+		cmp.Compare(a.Reading, b.Reading),
+		cmp.Compare(b.Priority, a.Priority),
+		cmp.Compare(a.Surface, b.Surface))
+}
+
+func withDefaultMetadata(metadata map[string]string) map[string]string {
+	complete := map[string]string{"format": currentFormat, "language": "ja"}
+	maps.Copy(complete, metadata)
+	if !strings.HasPrefix(complete["format"], "yomi/0.") {
+		complete["format"] = currentFormat
+	}
+	return complete
+}
+
+// metadataKeys returns the keys in canonical order. Keys that the metadata lacks may be included.
+func metadataKeys(metadata map[string]string) []string {
+	others := slices.DeleteFunc(slices.Sorted(maps.Keys(metadata)), func(key string) bool {
+		return slices.Contains(metadataOrder, key)
+	})
+	return slices.Concat(metadataOrder, others)
+}
+
+func metadataLine(key, value string) string {
+	value = strings.Join(strings.FieldsFunc(value, func(c rune) bool { return c == '\r' || c == '\n' }), " ")
+	if value == "" {
+		return ""
+	}
+	return fmt.Sprintf("# %s: %s\n", key, strings.TrimSpace(value))
+}
+
+func columnsLine(columns []string) string {
+	return fmt.Sprintf("# columns: %s\n", strings.Join(columns, " "))
 }
 
 // WriteYomi writes the dictionary in its current entry order. Call [Dictionary.SortCanonically] first to get the canonical form.
 func WriteYomi(d *Dictionary) string {
-	metadata := map[string]string{"format": currentFormat, "language": "ja"}
-	maps.Copy(metadata, d.Metadata)
-	if !strings.HasPrefix(metadata["format"], "yomi/0.") {
-		metadata["format"] = currentFormat
-	}
-	others := slices.DeleteFunc(slices.Sorted(maps.Keys(metadata)), func(key string) bool {
-		return slices.Contains(metadataOrder, key)
-	})
+	metadata := withDefaultMetadata(d.Metadata)
 	var b strings.Builder
-	for _, key := range slices.Concat(metadataOrder, others) {
-		if value := strings.Join(strings.FieldsFunc(metadata[key], func(c rune) bool {
-			return c == '\r' || c == '\n'
-		}), " "); value != "" {
-			fmt.Fprintf(&b, "# %s: %s\n", key, strings.TrimSpace(value))
-		}
+	for _, key := range metadataKeys(metadata) {
+		b.WriteString(metadataLine(key, metadata[key]))
 	}
 	columns := slices.Concat(Columns, d.ExtraColumns)
-	fmt.Fprintf(&b, "# columns: %s\n", strings.Join(columns, " "))
+	b.WriteString(columnsLine(columns))
 	for _, e := range d.Entries {
 		b.WriteString(serializeEntry(e, columns) + "\n")
 	}

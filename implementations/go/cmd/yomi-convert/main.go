@@ -17,6 +17,7 @@ import (
 )
 
 const usage = `Usage: yomi-convert [options] INPUT [OUTPUT]
+       yomi-convert --merge BASE OURS THEIRS [OUTPUT]
 
 Convert between Japanese IME dictionary formats, through YOMI (draft).
 OUTPUT defaults to stdout. Warnings about lossy or unmapped data go to stderr.
@@ -38,6 +39,9 @@ Examples:
   yomi-convert --to skk --output-encoding euc-jp dictionary.yomi.tsv SKK-JISYO
   yomi-convert --fmt dictionary.yomi.tsv dictionary.yomi.tsv
 
+Merge driver for git (then set "*.yomi.tsv merge=yomi" in .gitattributes):
+  git config merge.yomi.driver "yomi-convert --merge %O %A %B %A"
+
 Options:
 `
 
@@ -48,8 +52,18 @@ func main() {
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
-		os.Exit(1)
+		os.Exit(exitCode(err))
 	}
+}
+
+type mergeFailure struct{ error }
+
+// exitCode tells git a conflict, which leaves the output for the user to fix, from a failed merge. Git only stops on codes above 128, and would otherwise present the unmerged file as the result.
+func exitCode(err error) int {
+	if _, failed := errors.AsType[mergeFailure](err); failed {
+		return 129
+	}
+	return 1
 }
 
 func run(args []string, stdout, stderr io.Writer) error {
@@ -70,10 +84,14 @@ func run(args []string, stdout, stderr io.Writer) error {
 	flags.BoolVar(&options.Dedupe, "dedupe", false, "merge duplicate entries")
 	format := flags.Bool("fmt", false, "rewrite a YOMI file in canonical form; OUTPUT may be INPUT")
 	check := flags.Bool("check", false, "fail unless INPUT is in canonical form")
+	merge := flags.Bool("merge", false, "merge OURS and THEIRS, which both started from BASE; conflicts are marked in OUTPUT and the exit status is 1")
 	reportPath := flags.String("report", "", "write every lost value to `file` as JSON")
 	idDefPath := flags.String("id-def", "", "record the Mozc id.def `file` that left/right IDs refer to, and reject a dictionary made for another one")
 	if err := flags.Parse(args); err != nil {
 		return err
+	}
+	if *merge {
+		return runMerge(flags.Args(), stdout, stderr)
 	}
 	if flags.NArg() < 1 || flags.NArg() > 2 {
 		flags.Usage()
@@ -121,6 +139,37 @@ func run(args []string, stdout, stderr io.Writer) error {
 	}
 	_, err = stdout.Write(result.Bytes)
 	return err
+}
+
+func runMerge(paths []string, stdout, stderr io.Writer) error {
+	if len(paths) < 3 || len(paths) > 4 {
+		return mergeFailure{errors.New("--merge expects BASE, OURS, THEIRS and an optional OUTPUT")}
+	}
+	var inputs [3][]byte
+	for i := range inputs {
+		data, err := os.ReadFile(paths[i])
+		if err != nil {
+			return mergeFailure{err}
+		}
+		inputs[i] = data
+	}
+	result, err := yomi.Merge(inputs[0], inputs[1], inputs[2])
+	if err != nil {
+		return mergeFailure{err}
+	}
+	printWarnings(stderr, result.Warnings)
+	if len(paths) == 4 {
+		err = os.WriteFile(paths[3], []byte(result.Text), 0o644)
+	} else {
+		_, err = io.WriteString(stdout, result.Text)
+	}
+	if err != nil {
+		return mergeFailure{err}
+	}
+	if result.Conflicts > 0 {
+		return fmt.Errorf("%d merge conflicts are marked in the output", result.Conflicts)
+	}
+	return nil
 }
 
 func isSameFile(a, b string) bool {

@@ -71,3 +71,31 @@ func TestReport(t *testing.T) {
 		t.Errorf("report %+v", report)
 	}
 }
+
+func TestMergeExitCodes(t *testing.T) {
+	base := writeInput(t, "# format: yomi/0.2\nあ\t亜\n")
+	edited := writeInput(t, "# format: yomi/0.2\n# columns: reading surface priority\nあ\t亜\t5\n")
+	other := writeInput(t, "# format: yomi/0.2\n# columns: reading surface priority\nあ\t亜\t9\n")
+	commented := writeInput(t, "# format: yomi/0.2\n# メモ\nあ\t亜\n")
+	tests := []struct {
+		name   string
+		theirs string
+		want   int
+	}{{"clean", base, 0}, {"conflict", other, 1}, {"refused", commented, 129}}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			output := filepath.Join(t.TempDir(), "output.tsv")
+			err := run([]string{"--merge", base, edited, test.theirs, output}, io.Discard, io.Discard)
+			got := 0
+			if err != nil {
+				got = exitCode(err)
+			}
+			if got != test.want {
+				t.Errorf("exit code %d, want %d (%v)", got, test.want, err)
+			}
+			if _, statErr := os.Stat(output); (statErr == nil) != (test.want != 129) {
+				t.Errorf("output written: %v", statErr == nil)
+			}
+		})
+	}
+}

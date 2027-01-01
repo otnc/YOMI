@@ -264,17 +264,27 @@ func (d *Dictionary) rejectForbiddenMetadata() {
 	}
 }
 
+// identity is what SPEC.md section 7 calls the identity of an entry.
 type identity struct {
 	wordKey
-	pos, flags, language, id string
+	pos, language, id string
+	isSuppress        bool
+}
+
+func (d *Dictionary) identityOf(e *Entry) identity {
+	return identity{wordKeyOf(e), e.Pos, languageOf(e, d.language()), extString(e.Ext, "id"), e.hasFlag("suppress")}
 }
 
 // mergeDuplicates keeps entries with different flags apart. Taking the union would let a suppress or standalone-only row restrict an ordinary one.
 func (d *Dictionary) mergeDuplicates() {
-	merged := map[identity]*Entry{}
+	type mergeKey struct {
+		identity
+		flags string
+	}
+	merged := map[mergeKey]*Entry{}
 	d.Entries = slices.DeleteFunc(d.Entries, func(e *Entry) bool {
 		flags := slices.Sorted(slices.Values(e.Flags))
-		key := identity{wordKeyOf(e), e.Pos, strings.Join(slices.Compact(flags), ","), languageOf(e, d.language()), extString(e.Ext, "id")}
+		key := mergeKey{d.identityOf(e), strings.Join(slices.Compact(flags), ",")}
 		kept, exists := merged[key]
 		if !exists {
 			merged[key] = e
