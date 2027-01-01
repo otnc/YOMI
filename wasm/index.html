@@ -50,13 +50,17 @@
 <textarea id="output" aria-label="出力" readonly></textarea>
 <script src="wasm_exec.js"></script>
 <script>
+  const byId = (id) => document.getElementById(id);
+  const extensions = { yomi: "yomi.tsv", "macos-plist": "plist", "macos-additional": "csv" };
   const go = new Go();
   WebAssembly.instantiateStreaming(fetch("yomi.wasm"), go.importObject)
     .then((result) => {
       go.run(result.instance);
-      document.getElementById("convert").disabled = false;
+      byId("convert").disabled = false;
+    })
+    .catch(() => {
+      byId("messages").textContent = "変換器を読み込めませんでした。ページを再読み込みしてください。";
     });
-  const byId = (id) => document.getElementById(id);
   byId("convert").addEventListener("click", async () => {
     const [file] = byId("file").files;
     const input = file
@@ -67,7 +71,10 @@
     byId("output").value = result.text ?? "";
     URL.revokeObjectURL(byId("download").href);
     byId("download").hidden = !result.bytes;
-    if (result.bytes) byId("download").href = URL.createObjectURL(new Blob([result.bytes]));
+    if (result.bytes) {
+      byId("download").href = URL.createObjectURL(new Blob([result.bytes]));
+      byId("download").download = `dictionary.${extensions[byId("to").value] ?? "txt"}`;
+    }
   });
 </script>
 </body>
