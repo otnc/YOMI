@@ -17,6 +17,7 @@ import (
 )
 
 const usage = `Usage: yomi-convert [options] INPUT [OUTPUT]
+       yomi-convert --resolve [FILE...]
        yomi-convert --merge BASE OURS THEIRS [OUTPUT]
 
 Convert between Japanese IME dictionary formats, through YOMI (draft).
@@ -39,7 +40,11 @@ Examples:
   yomi-convert --to skk --output-encoding euc-jp dictionary.yomi.tsv SKK-JISYO
   yomi-convert --fmt dictionary.yomi.tsv dictionary.yomi.tsv
 
-Merge driver for git (then set "*.yomi.tsv merge=yomi" in .gitattributes):
+When git reports a conflict in a dictionary, merge it word by word:
+  yomi-convert --resolve
+
+Optional merge driver, to do that during every git merge (then set
+"*.yomi.tsv merge=yomi" in .gitattributes):
   git config merge.yomi.driver "yomi-convert --merge %O %A %B %A"
 
 Options:
@@ -85,10 +90,14 @@ func run(args []string, stdout, stderr io.Writer) error {
 	format := flags.Bool("fmt", false, "rewrite a YOMI file in canonical form; OUTPUT may be INPUT")
 	check := flags.Bool("check", false, "fail unless INPUT is in canonical form")
 	merge := flags.Bool("merge", false, "merge OURS and THEIRS, which both started from BASE; conflicts are marked in OUTPUT and the exit status is 1")
+	resolve := flags.Bool("resolve", false, "merge dictionaries that git left in conflict and stage them; without FILE, every conflicted *.yomi.tsv")
 	reportPath := flags.String("report", "", "write every lost value to `file` as JSON")
 	idDefPath := flags.String("id-def", "", "record the Mozc id.def `file` that left/right IDs refer to, and reject a dictionary made for another one")
 	if err := flags.Parse(args); err != nil {
 		return err
+	}
+	if *resolve {
+		return runResolve(flags.Args(), stderr)
 	}
 	if *merge {
 		return runMerge(flags.Args(), stdout, stderr)
