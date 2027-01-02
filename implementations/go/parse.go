@@ -91,17 +91,25 @@ func isDigits(text string) bool {
 
 func parseMozcSystem(text string) *Dictionary {
 	dict := newDictionary()
-	for number, line := range numberedLines(text) {
+	dict.parseChunks(splitChunks(text, 1, minChunkSize), func(part *Dictionary, _ int, c chunk) { part.addMozcSystemRows(c) })
+	if len(dict.Entries) > 0 {
+		dict.warn("Mozc left/right IDs need id.def to resolve into parts of speech; preserved in ext, pos left as unknown")
+	}
+	return dict
+}
+
+func (d *Dictionary) addMozcSystemRows(c chunk) {
+	for number, line := range c.lines() {
 		if strings.TrimSpace(line) == "" {
 			continue
 		}
 		if strings.HasPrefix(line, "#") {
-			dict.skipComment(number, line)
+			d.skipComment(number, line)
 			continue
 		}
 		cells := strings.Split(line, "\t")
 		if !isMozcSystemRow(cells) {
-			dict.skipLine(number, line, "not a Mozc system dictionary line")
+			d.skipLine(number, line, "not a Mozc system dictionary line")
 			continue
 		}
 		var numbers [3]int
@@ -111,7 +119,7 @@ func parseMozcSystem(text string) *Dictionary {
 			numbers[n], errs = value, errors.Join(errs, err)
 		}
 		if errs != nil {
-			dict.skipLine(number, line, "a Mozc ID or cost is out of range")
+			d.skipLine(number, line, "a Mozc ID or cost is out of range")
 			continue
 		}
 		mozc := map[string]any{"left_id": float64(numbers[0]), "right_id": float64(numbers[1]), "cost": float64(numbers[2])}
@@ -121,15 +129,11 @@ func parseMozcSystem(text string) *Dictionary {
 				extra[n] = cell
 			}
 			mozc["extra_columns"] = extra
-			dict.warn("{n} lines have extra columns, kept in ext")
+			d.warn("{n} lines have extra columns, kept in ext")
 		}
-		dict.add(Entry{Reading: cells[0], Surface: cells[4], Line: number,
+		d.add(Entry{Reading: cells[0], Surface: cells[4], Line: number,
 			Priority: mozcCostToPriority(numbers[2]), Ext: map[string]any{"x-mozc": mozc}})
 	}
-	if len(dict.Entries) > 0 {
-		dict.warn("Mozc left/right IDs need id.def to resolve into parts of speech; preserved in ext, pos left as unknown")
-	}
-	return dict
 }
 
 func splitDelimited(line, delimiters string) []string {
@@ -263,25 +267,60 @@ func cutSkkAnnotation(candidate string) (surface, annotation string) {
 // ParseSkk parses an SKK-JISYO dictionary. Okuri-ari readings lose the letter that SKK appends, which is kept in ext.
 func ParseSkk(text string) *Dictionary {
 	dict := newDictionary()
-	inOkuriAri := false
-	for number, line := range numberedLines(text) {
-		switch {
-		case strings.TrimSpace(line) == "":
-		case strings.HasPrefix(line, ";") && strings.Contains(line, "okuri-ari"):
-			inOkuriAri = true
-		case strings.HasPrefix(line, ";") && strings.Contains(line, "okuri-nasi"):
-			inOkuriAri = false
-		case strings.HasPrefix(line, ";") && strings.Contains(line, "-*-"):
-		case strings.HasPrefix(line, ";;"):
-			dict.skipComment(number, line)
-		default:
-			dict.addSkkLine(line, inOkuriAri, number)
-		}
+	chunks := splitChunks(text, 1, minChunkSize)
+	startsInOkuriAri := make([]bool, len(chunks))
+	for i, c := range chunks[:len(chunks)-1] {
+		startsInOkuriAri[i+1] = endsInOkuriAri(c.text, startsInOkuriAri[i])
 	}
+	dict.parseChunks(chunks, func(part *Dictionary, i int, c chunk) { part.addSkkLines(c, startsInOkuriAri[i]) })
 	if len(dict.Entries) > 0 {
 		dict.warn("SKK dictionaries carry no part of speech; pos left as unknown")
 	}
 	return dict
+}
+
+// okuriSection reports whether the line starts a section, and whether that is the okuri-ari one.
+func okuriSection(line string) (isOkuriAri, ok bool) {
+	if !strings.HasPrefix(line, ";") {
+		return false, false
+	}
+	isOkuriAri = strings.Contains(line, "okuri-ari")
+	return isOkuriAri, isOkuriAri || strings.Contains(line, "okuri-nasi")
+}
+
+// endsInOkuriAri finds the section in effect after text by looking for the last line that starts one.
+func endsInOkuriAri(text string, startsInOkuriAri bool) bool {
+	for end := len(text); ; {
+		marker := strings.LastIndex(text[:end], "okuri-")
+		if marker < 0 {
+			return startsInOkuriAri
+		}
+		start := strings.LastIndexAny(text[:marker], "\r\n") + 1
+		line := text[start:]
+		if length := strings.IndexAny(line, "\r\n"); length >= 0 {
+			line = line[:length]
+		}
+		if isOkuriAri, ok := okuriSection(line); ok {
+			return isOkuriAri
+		}
+		end = start
+	}
+}
+
+func (d *Dictionary) addSkkLines(c chunk, inOkuriAri bool) {
+	for number, line := range c.lines() {
+		isOkuriAri, isSection := okuriSection(line)
+		switch {
+		case strings.TrimSpace(line) == "":
+		case isSection:
+			inOkuriAri = isOkuriAri
+		case strings.HasPrefix(line, ";") && strings.Contains(line, "-*-"):
+		case strings.HasPrefix(line, ";;"):
+			d.skipComment(number, line)
+		default:
+			d.addSkkLine(line, inOkuriAri, number)
+		}
+	}
 }
 
 // cutSkkLine splits a line such as "かんじ /漢字/感じ/" into the reading and the text between the outer slashes.

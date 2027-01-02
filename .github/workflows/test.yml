@@ -13,7 +13,7 @@ jobs:
         with:
           go-version-file: implementations/go/go.mod
           cache-dependency-path: implementations/go/go.sum
-      - run: go vet . ./cmd/... && go test ./...
+      - run: go vet . ./cmd/... && go test -race ./...
         working-directory: implementations/go
       - run: sh scripts/build-wasm.sh
       - uses: actions/setup-python@v7
