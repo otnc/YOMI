@@ -1,6 +1,7 @@
 package yomi
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"maps"
@@ -55,7 +56,7 @@ func DetectFormat(text string) string {
 		return "skk"
 	}
 	var sample []string
-	for _, line := range splitLines(text) {
+	for _, line := range numberedLines(text) {
 		if strings.TrimSpace(line) == "" || strings.HasPrefix(line, ";;") || strings.HasPrefix(line, "#") {
 			continue
 		}
@@ -68,7 +69,7 @@ func DetectFormat(text string) string {
 		return "skk"
 	case slices.ContainsFunc(sample, anthyLineRe.MatchString):
 		return "anthy"
-	case slices.ContainsFunc(sample, mozcSystemRe.MatchString):
+	case slices.ContainsFunc(sample, func(line string) bool { return isMozcSystemRow(strings.Split(line, "\t")) }):
 		return "mozc-system"
 	case slices.ContainsFunc(sample, func(line string) bool {
 		return !strings.Contains(line, "\t") && strings.Count(line, ",") >= 3
@@ -131,8 +132,13 @@ func Convert(data []byte, options Options) (*Result, error) {
 	}
 	dict.rejectUnwritableEntries()
 	dict.rejectForbiddenMetadata()
-	dict.warnInvalidLanguages()
-	dict.warnVerbReadings()
+	dict.warnInvalidLanguage()
+	for _, e := range dict.Entries {
+		dict.warnInvalidLanguageOf(e)
+	}
+	for _, e := range dict.Entries {
+		dict.warnVerbReading(e)
+	}
 	if options.Dedupe {
 		dict.mergeDuplicates()
 	}
@@ -225,7 +231,7 @@ func containsForbidden(value any) bool {
 		return slices.ContainsFunc(value, containsForbidden)
 	case map[string]any:
 		for key, member := range value {
-			if containsForbidden(key) || containsForbidden(member) {
+			if strings.ContainsFunc(key, isForbidden) || containsForbidden(member) {
 				return true
 			}
 		}
@@ -234,24 +240,35 @@ func containsForbidden(value any) bool {
 }
 
 func (e *Entry) hasForbiddenCharacter() bool {
-	texts := []string{e.Reading, e.Surface, e.Pos, e.Annotation, e.Comment}
-	texts = slices.Concat(texts, e.Flags, slices.Collect(maps.Values(e.Extra)))
-	return slices.ContainsFunc(texts, func(text string) bool { return containsForbidden(text) }) || containsForbidden(e.Ext)
+	for _, text := range [...]string{e.Reading, e.Surface, e.Pos, e.Annotation, e.Comment} {
+		if strings.ContainsFunc(text, isForbidden) {
+			return true
+		}
+	}
+	for _, text := range e.Extra {
+		if strings.ContainsFunc(text, isForbidden) {
+			return true
+		}
+	}
+	return slices.ContainsFunc(e.Flags, func(flag string) bool { return strings.ContainsFunc(flag, isForbidden) }) ||
+		containsForbidden(e.Ext)
 }
 
 func (d *Dictionary) rejectUnwritableEntries() {
-	d.Entries = slices.DeleteFunc(d.Entries, func(e *Entry) bool {
-		if strings.TrimSpace(e.Reading) == "" || e.Surface == "" {
-			d.loseFrom(e, "empty-field", "", nil, "{n} entries with empty reading or surface were skipped")
-			return true
-		}
-		if e.hasForbiddenCharacter() {
-			d.loseFrom(e, "forbidden-character", "", nil,
-				"{n} entries with control or bidirectional characters were skipped; YOMI forbids them")
-			return true
-		}
-		return false
-	})
+	d.Entries = slices.DeleteFunc(d.Entries, d.rejectUnwritable)
+}
+
+func (d *Dictionary) rejectUnwritable(e *Entry) bool {
+	if strings.TrimSpace(e.Reading) == "" || e.Surface == "" {
+		d.loseFrom(e, "empty-field", "", nil, "{n} entries with empty reading or surface were skipped")
+		return true
+	}
+	if e.hasForbiddenCharacter() {
+		d.loseFrom(e, "forbidden-character", "", nil,
+			"{n} entries with control or bidirectional characters were skipped; YOMI forbids them")
+		return true
+	}
+	return false
 }
 
 func (d *Dictionary) rejectForbiddenMetadata() {
@@ -318,7 +335,11 @@ func (d *Dictionary) mergeInto(kept, e *Entry) {
 	for _, column := range slices.Sorted(maps.Keys(e.Extra)) {
 		value := kept.Extra[column]
 		mergeText(column, &value, e.Extra[column])
-		kept.Extra[column] = value
+		kept.setExtra(column, value)
+	}
+	if kept.Ext == nil {
+		kept.Ext = e.Ext
+		return
 	}
 	mergeExt(kept.Ext, e.Ext, "ext", conflict)
 }
@@ -334,7 +355,7 @@ func mergeExt(kept, added map[string]any, path string, conflict func(string, any
 		addedObject, isAddedObject := added[key].(map[string]any)
 		if isObject && isAddedObject {
 			mergeExt(currentObject, addedObject, path+"."+key, conflict)
-		} else if canonicalJSON(current) != canonicalJSON(added[key]) {
+		} else if !bytes.Equal(appendCanonicalJSON(nil, current), appendCanonicalJSON(nil, added[key])) {
 			conflict(path+"."+key, added[key])
 		}
 	}

@@ -28,10 +28,8 @@ func isDictionaryForm(e *Entry) bool {
 	return slices.ContainsFunc(endings, func(ending string) bool { return strings.HasSuffix(reading, ending) })
 }
 
-func (d *Dictionary) warnVerbReadings() {
-	for _, e := range d.Entries {
-		if !isDictionaryForm(e) {
-			d.warnf("{n} readings do not end like the dictionary form of %s (kept); an IME would conjugate them wrongly", e.Pos)
-		}
+func (d *Dictionary) warnVerbReading(e *Entry) {
+	if !isDictionaryForm(e) {
+		d.warnf("{n} readings do not end like the dictionary form of %s (kept); an IME would conjugate them wrongly", e.Pos)
 	}
 }

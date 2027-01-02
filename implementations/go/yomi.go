@@ -10,6 +10,7 @@
 package yomi
 
 import (
+	"bytes"
 	"cmp"
 	"fmt"
 	"maps"
@@ -34,7 +35,7 @@ var Columns = []string{"reading", "surface", "pos", "priority", "flags",
 var metadataOrder = []string{"format", "name", "description", "version", "language",
 	"license", "attribution", "source-format", "source", "updated", "priority"}
 
-// Entry is one dictionary row. Numbers in Ext are float64. Line is the input line it came from, or 0. Writing an entry panics when Ext holds a value that JSON cannot express.
+// Entry is one dictionary row. Numbers in Ext are float64. Line is the input line it came from, or 0. Ext and Extra are nil when they are empty, so create the map before adding a key. Writing an entry panics when Ext holds a value that JSON cannot express.
 type Entry struct {
 	Reading    string
 	Surface    string
@@ -48,6 +49,20 @@ type Entry struct {
 	Line       int
 }
 
+func (e *Entry) setExt(key string, value any) {
+	if e.Ext == nil {
+		e.Ext = map[string]any{}
+	}
+	e.Ext[key] = value
+}
+
+func (e *Entry) setExtra(column, value string) {
+	if e.Extra == nil {
+		e.Extra = map[string]string{}
+	}
+	e.Extra[column] = value
+}
+
 func (e *Entry) hasFlag(flag string) bool { return slices.Contains(e.Flags, flag) }
 
 // Dictionary is the parsed form of a dictionary file, with the warnings and losses found while reading it.
@@ -56,42 +71,62 @@ type Dictionary struct {
 	Metadata     map[string]string
 	ExtraColumns []string
 	Report
+	// spare holds entries that were allocated together and are not used yet.
+	spare []Entry
+}
+
+// allocate returns an empty entry. It allocates many at a time, because one allocation per entry is a large part of the cost of reading.
+func (d *Dictionary) allocate() *Entry {
+	if len(d.spare) == 0 {
+		d.spare = make([]Entry, 256)
+	}
+	e := &d.spare[0]
+	d.spare = d.spare[1:]
+	return e
 }
 
 func newDictionary() *Dictionary { return &Dictionary{Metadata: map[string]string{}} }
 
-func splitLines(text string) []string {
-	return strings.Split(strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(text), "\n")
-}
-
 var escapeReplacer = strings.NewReplacer(
 	`\`, `\\`, "\t", `\t`, "\r", `\r`, "\n", `\n`)
 
-func escape(s string) string { return escapeReplacer.Replace(s) }
-
-var unescapeRe = regexp.MustCompile(`\\(.)`)
-
 func (d *Dictionary) unescape(s string, line int) string {
-	return unescapeRe.ReplaceAllStringFunc(s, func(m string) string {
-		switch m[1:] {
-		case "t":
-			return "\t"
-		case "n":
-			return "\n"
-		case "r":
-			return "\r"
-		case `\`, "#":
-			return m[1:]
+	if !strings.Contains(s, `\`) {
+		return s
+	}
+	var b strings.Builder
+	for {
+		before, after, found := strings.Cut(s, `\`)
+		b.WriteString(before)
+		if !found {
+			return b.String()
 		}
-		d.warnf("line %d: unknown escape %q, kept as %q", line, m, m[1:])
-		return m[1:]
-	})
+		if after == "" {
+			b.WriteByte('\\')
+			return b.String()
+		}
+		_, size := utf8.DecodeRuneInString(after)
+		escaped := after[:size]
+		switch escaped {
+		case "t":
+			b.WriteByte('\t')
+		case "n":
+			b.WriteByte('\n')
+		case "r":
+			b.WriteByte('\r')
+		case `\`, "#":
+			b.WriteString(escaped)
+		default:
+			d.warnf("line %d: unknown escape %q, kept as %q", line, `\`+escaped, escaped)
+			b.WriteString(escaped)
+		}
+		s = after[size:]
+	}
 }
 
 var (
-	metadataRe = regexp.MustCompile(`^#\s*([^:]+):\s*(.*)$`)
-	formatRe   = regexp.MustCompile(`^yomi/(\d+)\.(\d+)$`)
-	integerRe  = regexp.MustCompile(`^-?\d+$`)
+	formatRe  = regexp.MustCompile(`^yomi/(\d+)\.(\d+)$`)
+	integerRe = regexp.MustCompile(`^-?\d+$`)
 )
 
 // ParseYomi parses a YOMI file. It fails when the text is not valid UTF-8, or when the format line is unreadable or names an unsupported major version. Other problems are reported in the dictionary.
@@ -100,118 +135,167 @@ func ParseYomi(text string) (*Dictionary, error) {
 		return nil, fmt.Errorf("yomi files must be UTF-8, but the input has invalid bytes")
 	}
 	dict := newDictionary()
-	columns := Columns
-	for i, line := range splitLines(text) {
-		switch {
-		case strings.TrimSpace(line) == "":
-		case !strings.HasPrefix(line, "#"):
-			dict.Entries = append(dict.Entries, dict.parseRow(line, columns, i+1))
-		case len(dict.Entries) > 0:
-			dict.loseLine(i+1, line, "metadata or comment after entries is ignored")
-		default:
-			columns = dict.parseHeaderLine(line, columns, i+1)
+	parser := newYomiParser(dict)
+	for number, line := range numberedLines(text) {
+		if parser.isRow(line, number) {
+			e := dict.allocate()
+			parser.parseRow(e, line, number)
+			dict.Entries = append(dict.Entries, e)
 		}
 	}
 	return dict, dict.checkFormat()
+}
+
+// yomiParser reads the lines of a YOMI file in order.
+type yomiParser struct {
+	*Dictionary
+	columns []column
+	ext     extParser
+	sawRow  bool
+}
+
+// column says where the cells of a declared column go. A standard column has its index in Columns, and the others have standard == -1.
+type column struct {
+	name     string
+	standard int
+	// repeated marks a column that an earlier one of the same name hides.
+	repeated bool
+}
+
+func newYomiParser(d *Dictionary) *yomiParser {
+	return &yomiParser{Dictionary: d, columns: layOutColumns(Columns)}
+}
+
+func layOutColumns(names []string) []column {
+	columns := make([]column, len(names))
+	for i, name := range names {
+		columns[i] = column{name, slices.Index(Columns, name), slices.Index(names, name) != i}
+	}
+	return columns
+}
+
+// isRow reports whether the line holds an entry. It handles every other kind of line itself.
+func (p *yomiParser) isRow(line string, number int) bool {
+	switch {
+	case strings.TrimSpace(line) == "":
+	case !strings.HasPrefix(line, "#"):
+		p.sawRow = true
+		return true
+	case p.sawRow:
+		p.loseLine(number, line, "metadata or comment after entries is ignored")
+	default:
+		p.parseHeaderLine(line, number)
+	}
+	return false
 }
 
 func (d *Dictionary) loseLine(line int, value, reason string) {
 	d.lose(Loss{Code: "comment-line", Line: line, Value: value}, fmt.Sprintf("line %d: %s", line, reason))
 }
 
-func (d *Dictionary) parseHeaderLine(text string, columns []string, line int) []string {
-	match := metadataRe.FindStringSubmatch(text)
-	if match == nil {
-		d.loseLine(line, text, "free comment line is not preserved in YOMI metadata")
-		return columns
+func (p *yomiParser) parseHeaderLine(text string, line int) {
+	key, value, found := strings.Cut(strings.TrimPrefix(text, "#"), ":")
+	if !found || key == "" {
+		p.loseLine(line, text, "free comment line is not preserved in YOMI metadata")
+		return
 	}
-	key, value := strings.TrimSpace(match[1]), strings.TrimSpace(match[2])
+	key, value = strings.TrimSpace(key), strings.TrimSpace(value)
 	if key != "columns" {
-		if previous, exists := d.Metadata[key]; exists {
-			d.lose(Loss{Code: "duplicate-metadata", Line: line, Field: key, Value: previous},
+		if previous, exists := p.Metadata[key]; exists {
+			p.lose(Loss{Code: "duplicate-metadata", Line: line, Field: key, Value: previous},
 				fmt.Sprintf("line %d: duplicate metadata %q, later value wins", line, key))
 		}
-		d.Metadata[key] = value
-		return columns
+		p.Metadata[key] = value
+		return
 	}
 	declared := strings.Fields(value)
-	d.ExtraColumns = nil
-	for i, column := range declared {
-		if slices.Index(declared, column) != i {
-			d.warnf("line %d: duplicate columns: %s", line, column)
-		} else if !slices.Contains(Columns, column) {
-			d.ExtraColumns = append(d.ExtraColumns, column)
+	p.columns = layOutColumns(declared)
+	p.ExtraColumns = nil
+	for _, column := range p.columns {
+		if column.repeated {
+			p.warnf("line %d: duplicate columns: %s", line, column.name)
+		} else if column.standard < 0 {
+			p.ExtraColumns = append(p.ExtraColumns, column.name)
 		}
 	}
 	for _, required := range []string{"reading", "surface"} {
 		if !slices.Contains(declared, required) {
-			d.warnf("line %d: columns declaration is missing required column %q", line, required)
+			p.warnf("line %d: columns declaration is missing required column %q", line, required)
 		}
 	}
-	return declared
 }
 
-func (d *Dictionary) parseRow(text string, columns []string, line int) *Entry {
-	row := map[string]string{}
-	e := &Entry{Ext: map[string]any{}, Extra: map[string]string{}, Line: line}
-	for i, cell := range strings.Split(text, "\t") {
-		switch {
-		case i >= len(columns):
-			name := fmt.Sprintf("x-extra-%d", i-len(columns)+1)
-			if !slices.Contains(d.ExtraColumns, name) {
-				d.ExtraColumns = append(d.ExtraColumns, name)
+// parseRow fills e, which must be empty.
+func (p *yomiParser) parseRow(e *Entry, text string, line int) {
+	var row [8]string
+	e.Line = line
+	index := -1
+	for cell := range strings.SplitSeq(text, "\t") {
+		index++
+		if index >= len(p.columns) {
+			name := fmt.Sprintf("x-extra-%d", index-len(p.columns)+1)
+			if !slices.Contains(p.ExtraColumns, name) {
+				p.ExtraColumns = append(p.ExtraColumns, name)
 			}
-			d.warnf("{n} fields beyond the declared columns were kept in %s", name)
-			e.Extra[name] = d.unescape(cell, line)
-		case slices.Index(columns, columns[i]) != i:
+			p.warnf("{n} fields beyond the declared columns were kept in %s", name)
+			e.setExtra(name, p.unescape(cell, line))
+			continue
+		}
+		switch column := p.columns[index]; {
+		case column.repeated:
 			if cell != "" {
-				d.lose(Loss{Code: "duplicate-column", Line: line, Field: columns[i], Value: cell},
-					fmt.Sprintf("{n} values in the repeated column %q are ignored", columns[i]))
+				p.lose(Loss{Code: "duplicate-column", Line: line, Field: column.name, Value: cell},
+					fmt.Sprintf("{n} values in the repeated column %q are ignored", column.name))
 			}
-		case slices.Contains(Columns, columns[i]):
-			row[columns[i]] = cell
+		case column.standard >= 0:
+			row[column.standard] = cell
 		default:
-			e.Extra[columns[i]] = d.unescape(cell, line)
+			e.setExtra(column.name, p.unescape(cell, line))
 		}
 	}
-	e.Reading = d.unescape(row["reading"], line)
-	e.Surface = d.unescape(row["surface"], line)
-	e.Annotation = d.unescape(row["annotation"], line)
-	e.Comment = d.unescape(row["comment"], line)
-	e.Pos = cmp.Or(row["pos"], "unknown")
+	reading, surface, pos, priority, flags, annotation, comment, ext := row[0], row[1], row[2], row[3], row[4], row[5], row[6], row[7]
+	e.Reading = p.unescape(reading, line)
+	e.Surface = p.unescape(surface, line)
+	e.Annotation = p.unescape(annotation, line)
+	e.Comment = p.unescape(comment, line)
+	e.Pos = cmp.Or(pos, "unknown")
 	if !norm.NFC.IsNormalString(e.Reading) {
-		d.warnf("line %d: reading is not NFC; kept as is", line)
+		p.warnf("line %d: reading is not NFC; kept as is", line)
 	}
 	if !isRegisteredPos(e.Pos) && !strings.HasPrefix(e.Pos, "x-") {
-		d.warnf("line %d: unknown part of speech %q (kept)", line, e.Pos)
+		p.warnf("line %d: unknown part of speech %q (kept)", line, e.Pos)
 	}
-	for flag := range strings.SplitSeq(row["flags"], ",") {
+	for flag := range strings.SplitSeq(flags, ",") {
 		if flag == "" {
 			continue
 		}
 		e.Flags = append(e.Flags, flag)
 		if !slices.Contains(flagRegistry, flag) && !strings.HasPrefix(flag, "x-") {
-			d.warnf("line %d: unknown flag %q (kept; use x- prefix for private flags)", line, flag)
+			p.warnf("line %d: unknown flag %q (kept; use x- prefix for private flags)", line, flag)
 		}
 	}
-	if raw := row["priority"]; raw != "" {
-		priority, err := strconv.ParseInt(raw, 10, 64)
-		if err != nil || !integerRe.MatchString(raw) || max(priority, -priority) > maxSafeInteger {
-			d.lose(Loss{Code: "invalid-priority", Line: line, Field: "priority", Value: raw},
-				fmt.Sprintf("line %d: priority must be an integer, got %q, treated as 0", line, raw))
-			priority = 0
-		}
-		e.Priority = int(priority)
-	}
-	if raw := row["ext"]; raw != "" {
-		ext, err := parseExt(raw)
+	e.Priority = p.parsePriority(priority, line)
+	if ext != "" {
+		parsed, err := p.ext.parse(ext)
 		if err != nil {
-			d.warnf("line %d: %s, kept as raw text", line, err)
-			ext = map[string]any{"x-raw-ext": raw}
+			p.warnf("line %d: %s, kept as raw text", line, err)
+			parsed = map[string]any{"x-raw-ext": ext}
 		}
-		e.Ext = ext
+		e.Ext = parsed
 	}
-	return e
+}
+
+func (d *Dictionary) parsePriority(raw string, line int) int {
+	if raw == "" || raw == "0" {
+		return 0
+	}
+	priority, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || !integerRe.MatchString(raw) || max(priority, -priority) > maxSafeInteger {
+		d.lose(Loss{Code: "invalid-priority", Line: line, Field: "priority", Value: raw},
+			fmt.Sprintf("line %d: priority must be an integer, got %q, treated as 0", line, raw))
+		return 0
+	}
+	return int(priority)
 }
 
 func (d *Dictionary) checkFormat() error {
@@ -233,47 +317,82 @@ func (d *Dictionary) checkFormat() error {
 	return nil
 }
 
-func serializeEntry(e *Entry, columns []string) string {
-	reading := escape(e.Reading)
-	if strings.HasPrefix(reading, "#") {
-		reading = `\` + reading
+// appendEntry writes the row of an entry without its line break. columns must start with Columns.
+func appendEntry(row []byte, e *Entry, columns []string) []byte {
+	if strings.HasPrefix(e.Reading, "#") {
+		row = append(row, '\\')
 	}
-	flags := slices.Clone(e.Flags)
-	slices.Sort(flags)
-	ext := ""
-	if len(e.Ext) > 0 {
-		ext = canonicalJSON(e.Ext)
+	row = appendEscaped(row, e.Reading)
+	row = append(row, '\t')
+	row = appendEscaped(row, e.Surface)
+	row = append(row, '\t')
+	row = append(row, cmp.Or(e.Pos, "unknown")...)
+	row = append(row, '\t')
+	row = strconv.AppendInt(row, int64(e.Priority), 10)
+	// Empty fields at the end of a row are left out, so the tabs wait until a later field has a value.
+	tabs := 0
+	startField := func() {
+		for range tabs {
+			row = append(row, '\t')
+		}
+		tabs = 0
 	}
-	row := map[string]string{
-		"reading": reading, "surface": escape(e.Surface),
-		"pos": cmp.Or(e.Pos, "unknown"), "priority": strconv.Itoa(e.Priority),
-		"flags":      strings.Join(slices.Compact(flags), ","),
-		"annotation": escape(e.Annotation), "comment": escape(e.Comment), "ext": ext,
-	}
-	cells := make([]string, len(columns))
-	for i, column := range columns {
-		if value, ok := row[column]; ok {
-			cells[i] = value
-		} else {
-			cells[i] = escape(e.Extra[column])
+	appendText := func(text string) {
+		tabs++
+		if text != "" {
+			startField()
+			row = appendEscaped(row, text)
 		}
 	}
-	for len(cells) > 4 && cells[len(cells)-1] == "" {
-		cells = cells[:len(cells)-1]
+	tabs++
+	if len(e.Flags) > 0 {
+		if flags := canonicalFlags(e.Flags); flags != "" {
+			startField()
+			row = append(row, flags...)
+		}
 	}
-	return strings.Join(cells, "\t")
+	appendText(e.Annotation)
+	appendText(e.Comment)
+	tabs++
+	if len(e.Ext) > 0 {
+		startField()
+		row = appendCanonicalJSON(row, e.Ext)
+	}
+	for _, column := range columns[len(Columns):] {
+		appendText(e.Extra[column])
+	}
+	return row
+}
+
+func appendEscaped(row []byte, text string) []byte {
+	if !strings.ContainsAny(text, "\\\t\r\n") {
+		return append(row, text...)
+	}
+	return append(row, escapeReplacer.Replace(text)...)
+}
+
+func canonicalFlags(flags []string) string {
+	if len(flags) == 1 {
+		return flags[0]
+	}
+	return strings.Join(slices.Compact(slices.Sorted(slices.Values(flags))), ",")
 }
 
 // SortCanonically orders the entries as SPEC.md section 12 defines. Go compares strings by UTF-8 bytes, which equals code point order.
 func (d *Dictionary) SortCanonically() {
 	columns := slices.Concat(Columns, d.ExtraColumns)
-	lines := make(map[*Entry]string, len(d.Entries))
-	for _, e := range d.Entries {
-		lines[e] = serializeEntry(e, columns)
+	compare := func(a, b *Entry) int { return compareCanonically(a, b, columns) }
+	if !slices.IsSortedFunc(d.Entries, compare) {
+		slices.SortStableFunc(d.Entries, compare)
 	}
-	slices.SortStableFunc(d.Entries, func(a, b *Entry) int {
-		return cmp.Or(compareEntries(a, b), cmp.Compare(lines[a], lines[b]))
-	})
+}
+
+// compareCanonically writes the rows only for entries that the sort fields leave equal, which is rare.
+func compareCanonically(a, b *Entry, columns []string) int {
+	if order := compareEntries(a, b); order != 0 {
+		return order
+	}
+	return bytes.Compare(appendEntry(nil, a, columns), appendEntry(nil, b, columns))
 }
 
 // compareEntries leaves entries that differ only in other fields equal. Callers compare their rows next.
@@ -313,17 +432,25 @@ func columnsLine(columns []string) string {
 	return fmt.Sprintf("# columns: %s\n", strings.Join(columns, " "))
 }
 
+func yomiHeader(d *Dictionary) string {
+	metadata := withDefaultMetadata(d.Metadata)
+	var header strings.Builder
+	for _, key := range metadataKeys(metadata) {
+		header.WriteString(metadataLine(key, metadata[key]))
+	}
+	header.WriteString(columnsLine(slices.Concat(Columns, d.ExtraColumns)))
+	return header.String()
+}
+
 // WriteYomi writes the dictionary in its current entry order. Call [Dictionary.SortCanonically] first to get the canonical form.
 func WriteYomi(d *Dictionary) string {
-	metadata := withDefaultMetadata(d.Metadata)
-	var b strings.Builder
-	for _, key := range metadataKeys(metadata) {
-		b.WriteString(metadataLine(key, metadata[key]))
-	}
 	columns := slices.Concat(Columns, d.ExtraColumns)
-	b.WriteString(columnsLine(columns))
+	var text strings.Builder
+	text.WriteString(yomiHeader(d))
+	var row []byte
 	for _, e := range d.Entries {
-		b.WriteString(serializeEntry(e, columns) + "\n")
+		row = append(appendEntry(row[:0], e, columns), '\n')
+		text.Write(row)
 	}
-	return b.String()
+	return text.String()
 }

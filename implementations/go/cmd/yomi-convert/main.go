@@ -116,6 +116,17 @@ func run(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
+	isPlainCheck := *check && *reportPath == "" && (options.From == "auto" || options.From == "yomi") &&
+		options == yomi.Options{From: options.From, To: "yomi", Sort: true}
+	if isPlainCheck {
+		// A file that fails goes through Convert below, which explains the problems.
+		if canonical, ok := yomi.CheckCanonical(data); ok {
+			printWarnings(stderr, canonical.Warnings)
+			fmt.Fprintf(stderr, "converted %d entries from yomi to yomi\n", canonical.Entries)
+			fmt.Fprintln(stderr, "canonical form OK")
+			return nil
+		}
+	}
 	result, err := yomi.Convert(data, options)
 	if err != nil {
 		return err

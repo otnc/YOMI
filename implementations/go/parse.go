@@ -1,6 +1,7 @@
 package yomi
 
 import (
+	"cmp"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -10,20 +11,15 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/rivo/uniseg"
 )
 
-func (d *Dictionary) add(e *Entry) *Entry {
-	if e.Pos == "" {
-		e.Pos = "unknown"
-	}
-	if e.Ext == nil {
-		e.Ext = map[string]any{}
-	}
-	if e.Extra == nil {
-		e.Extra = map[string]string{}
-	}
+func (d *Dictionary) add(entry Entry) *Entry {
+	e := d.allocate()
+	*e = entry
+	e.Pos = cmp.Or(e.Pos, "unknown")
 	d.Entries = append(d.Entries, e)
 	return e
 }
@@ -43,21 +39,21 @@ func ParseTsvUser(text string) *Dictionary { return parseTsvUser(text, "tsv-user
 
 func parseTsvUser(text, format string) *Dictionary {
 	dict := newDictionary()
-	for i, line := range splitLines(text) {
+	for number, line := range numberedLines(text) {
 		if strings.TrimSpace(line) == "" {
 			continue
 		}
 		if strings.HasPrefix(line, "#") {
-			dict.skipComment(i+1, line)
+			dict.skipComment(number, line)
 			continue
 		}
 		cells := strings.Split(line, "\t")
 		if len(cells) < 2 {
 			if cells = strings.Fields(line); len(cells) >= 2 {
-				dict.warnf("line %d: no tab found, split on whitespace (surfaces containing spaces will be mis-split)", i+1)
+				dict.warnf("line %d: no tab found, split on whitespace (surfaces containing spaces will be mis-split)", number)
 			}
 		}
-		dict.addUserRow(cells, line, format, i+1)
+		dict.addUserRow(cells, line, format, number)
 	}
 	return dict
 }
@@ -67,7 +63,7 @@ func (d *Dictionary) addUserRow(cells []string, text, format string, line int) {
 		d.skipLine(line, text, "fewer than 2 columns")
 		return
 	}
-	e := d.add(&Entry{Reading: cells[0], Surface: cells[1], Line: line})
+	e := d.add(Entry{Reading: cells[0], Surface: cells[1], Line: line})
 	if len(cells) > 2 {
 		d.setOriginalPos(e, cells[2], format)
 		e.Annotation = strings.Join(cells[3:], "\t")
@@ -78,28 +74,34 @@ func parseMeltypeUser(text string) *Dictionary {
 	dict := parseTsvUser(text, "meltype-user")
 	for _, e := range dict.Entries {
 		if e.Annotation != "" {
-			e.Ext["category"] = e.Annotation
+			e.setExt("category", e.Annotation)
 			e.Annotation = ""
 		}
 	}
 	return dict
 }
 
-var mozcSystemRe = regexp.MustCompile(`^[^\t]*\t\d+\t\d+\t-?\d+\t`)
+func isMozcSystemRow(cells []string) bool {
+	return len(cells) >= 5 && isDigits(cells[1]) && isDigits(cells[2]) && isDigits(strings.TrimPrefix(cells[3], "-"))
+}
+
+func isDigits(text string) bool {
+	return text != "" && !strings.ContainsFunc(text, func(c rune) bool { return c < '0' || c > '9' })
+}
 
 func parseMozcSystem(text string) *Dictionary {
 	dict := newDictionary()
-	for i, line := range splitLines(text) {
+	for number, line := range numberedLines(text) {
 		if strings.TrimSpace(line) == "" {
 			continue
 		}
 		if strings.HasPrefix(line, "#") {
-			dict.skipComment(i+1, line)
+			dict.skipComment(number, line)
 			continue
 		}
 		cells := strings.Split(line, "\t")
-		if !mozcSystemRe.MatchString(line) {
-			dict.skipLine(i+1, line, "not a Mozc system dictionary line")
+		if !isMozcSystemRow(cells) {
+			dict.skipLine(number, line, "not a Mozc system dictionary line")
 			continue
 		}
 		var numbers [3]int
@@ -109,7 +111,7 @@ func parseMozcSystem(text string) *Dictionary {
 			numbers[n], errs = value, errors.Join(errs, err)
 		}
 		if errs != nil {
-			dict.skipLine(i+1, line, "a Mozc ID or cost is out of range")
+			dict.skipLine(number, line, "a Mozc ID or cost is out of range")
 			continue
 		}
 		mozc := map[string]any{"left_id": float64(numbers[0]), "right_id": float64(numbers[1]), "cost": float64(numbers[2])}
@@ -121,7 +123,7 @@ func parseMozcSystem(text string) *Dictionary {
 			mozc["extra_columns"] = extra
 			dict.warn("{n} lines have extra columns, kept in ext")
 		}
-		dict.add(&Entry{Reading: cells[0], Surface: cells[4], Line: i + 1,
+		dict.add(Entry{Reading: cells[0], Surface: cells[4], Line: number,
 			Priority: mozcCostToPriority(numbers[2]), Ext: map[string]any{"x-mozc": mozc}})
 	}
 	if len(dict.Entries) > 0 {
@@ -156,7 +158,7 @@ func splitDelimited(line, delimiters string) []string {
 // parseAtok reads the current tab separated word files and the older comma separated ones.
 func parseAtok(text string) *Dictionary {
 	dict := newDictionary()
-	for i, line := range splitLines(text) {
+	for number, line := range numberedLines(text) {
 		if strings.TrimSpace(line) == "" || strings.HasPrefix(line, "!") || strings.HasPrefix(line, "！") {
 			continue
 		}
@@ -164,7 +166,7 @@ func parseAtok(text string) *Dictionary {
 		if len(cells) < 2 {
 			cells = splitDelimited(line, ",、")
 		}
-		dict.addUserRow(cells, line, "atok", i+1)
+		dict.addUserRow(cells, line, "atok", number)
 	}
 	return dict
 }
@@ -174,14 +176,15 @@ var (
 	lispStringRe = regexp.MustCompile(`"((?:\\.|[^"\\])*)"`)
 	lispEscapeRe = regexp.MustCompile(`\\(?:([0-7]{1,3})|x\{([0-9a-fA-F]{1,6})\}|x([0-9a-fA-F]{1,6})|(.))`)
 	lispCallRe   = regexp.MustCompile(`^\([a-zA-Z][\w-]*(\s|\))`)
-	skkLineRe    = regexp.MustCompile(`^(\S+)\s+/(.*)/\s*$`)
-	skkOkuriRe   = regexp.MustCompile(`^(.*[^\x00-\x7f])([a-z])$`)
 )
 
 var lispControlEscapes = map[string]string{"n": "\n", "t": "\t", "r": "\r"}
 
 // evaluateSkkConcat returns the text of a (concat "literal"...) candidate. It fails on every other expression, and on octal escapes above \177, which are raw bytes in Emacs rather than characters.
 func evaluateSkkConcat(expression string) (string, bool) {
+	if !strings.HasPrefix(expression, "(") {
+		return "", false
+	}
 	match := skkConcatRe.FindStringSubmatch(expression)
 	if match == nil {
 		return "", false
@@ -232,7 +235,7 @@ func scanSkk(text string, visit func(i int, c byte) bool) {
 }
 
 func splitSkkCandidates(body string) []string {
-	var candidates []string
+	candidates := make([]string, 0, strings.Count(body, "/")+1)
 	start := 0
 	scanSkk(body, func(i int, c byte) bool {
 		if c == '/' {
@@ -261,7 +264,7 @@ func cutSkkAnnotation(candidate string) (surface, annotation string) {
 func ParseSkk(text string) *Dictionary {
 	dict := newDictionary()
 	inOkuriAri := false
-	for i, line := range splitLines(text) {
+	for number, line := range numberedLines(text) {
 		switch {
 		case strings.TrimSpace(line) == "":
 		case strings.HasPrefix(line, ";") && strings.Contains(line, "okuri-ari"):
@@ -270,9 +273,9 @@ func ParseSkk(text string) *Dictionary {
 			inOkuriAri = false
 		case strings.HasPrefix(line, ";") && strings.Contains(line, "-*-"):
 		case strings.HasPrefix(line, ";;"):
-			dict.skipComment(i+1, line)
+			dict.skipComment(number, line)
 		default:
-			dict.addSkkLine(line, inOkuriAri, i+1)
+			dict.addSkkLine(line, inOkuriAri, number)
 		}
 	}
 	if len(dict.Entries) > 0 {
@@ -281,31 +284,49 @@ func ParseSkk(text string) *Dictionary {
 	return dict
 }
 
+// cutSkkLine splits a line such as "かんじ /漢字/感じ/" into the reading and the text between the outer slashes.
+func cutSkkLine(line string) (reading, candidates string, ok bool) {
+	end := strings.IndexFunc(line, isASCIISpace)
+	if end <= 0 {
+		return "", "", false
+	}
+	body := strings.TrimFunc(line[end:], isASCIISpace)
+	if len(body) < 2 || body[0] != '/' || body[len(body)-1] != '/' {
+		return "", "", false
+	}
+	return line[:end], body[1 : len(body)-1], true
+}
+
+// cutSkkOkuri splits off the letter that SKK appends to an okuri-ari reading. A reading that is ASCII throughout has none.
+func cutSkkOkuri(reading string) (stem, okuri string, ok bool) {
+	last := len(reading) - 1
+	if last < 1 || reading[last] < 'a' || reading[last] > 'z' || reading[last-1] < utf8.RuneSelf {
+		return "", "", false
+	}
+	return reading[:last], reading[last:], true
+}
+
 func (d *Dictionary) addSkkLine(text string, inOkuriAri bool, line int) {
-	match := skkLineRe.FindStringSubmatch(text)
-	if match == nil {
+	reading, candidates, ok := cutSkkLine(text)
+	if !ok {
 		d.skipLine(line, text, "not an SKK dictionary line")
 		return
 	}
-	reading := match[1]
-	var flags []string
-	skk := map[string]any{}
-	if okuri := skkOkuriRe.FindStringSubmatch(reading); inOkuriAri && okuri != nil {
-		reading = okuri[1]
-		flags = []string{"okurigana-stem"}
-		skk["okuri"] = okuri[2]
+	okuri, affix := "", ""
+	if stem, letter, hasOkuri := cutSkkOkuri(reading); inOkuriAri && hasOkuri {
+		reading, okuri = stem, letter
 	}
 	if strings.HasPrefix(reading, ">") {
-		skk["affix_marker"] = "suffix"
+		affix = "suffix"
 	} else if strings.HasSuffix(reading, ">") {
-		skk["affix_marker"] = "prefix"
+		affix = "prefix"
 	}
-	for rank, candidate := range splitSkkCandidates(match[2]) {
+	for rank, candidate := range splitSkkCandidates(candidates) {
 		raw, annotation := cutSkkAnnotation(candidate)
-		ext := maps.Clone(skk)
 		surface, isLiteral := evaluateSkkConcat(raw)
+		expression := ""
 		if isLiteral {
-			ext["expression"] = raw
+			expression = raw
 		} else if lispCallRe.MatchString(raw) {
 			d.lose(Loss{Code: "dynamic-candidate", Line: line, Reading: reading, Field: "surface", Value: candidate},
 				fmt.Sprintf("line %d: dynamic SKK candidate expression not carried over: %s", line, raw))
@@ -313,10 +334,19 @@ func (d *Dictionary) addSkkLine(text string, inOkuriAri bool, line int) {
 		} else {
 			surface = raw
 		}
-		e := d.add(&Entry{Reading: reading, Surface: surface, Annotation: annotation,
-			Priority: skkRankToPriority(rank), Flags: slices.Clone(flags), Line: line})
-		if len(ext) > 0 {
-			e.Ext["x-skk"] = ext
+		e := d.add(Entry{Reading: reading, Surface: surface, Annotation: annotation,
+			Priority: skkRankToPriority(rank), Line: line})
+		if okuri != "" {
+			e.Flags = []string{"okurigana-stem"}
+		}
+		if okuri != "" || affix != "" || expression != "" {
+			skk := map[string]any{}
+			for key, value := range map[string]string{"okuri": okuri, "affix_marker": affix, "expression": expression} {
+				if value != "" {
+					skk[key] = value
+				}
+			}
+			e.setExt("x-skk", skk)
 		}
 	}
 }
@@ -358,13 +388,13 @@ func isSeparator(c rune) bool { return c == ' ' || (c >= '\t' && c <= '\r') }
 func parseAnthy(text string) *Dictionary {
 	dict := newDictionary()
 	unmapped := map[string]bool{}
-	for i, line := range splitLines(text) {
+	for number, line := range numberedLines(text) {
 		tokens := strings.FieldsFunc(line, isSeparator)
 		if len(tokens) == 0 {
 			continue
 		}
 		if strings.HasPrefix(line, "#") {
-			dict.skipComment(i+1, line)
+			dict.skipComment(number, line)
 			continue
 		}
 		class := ""
@@ -378,20 +408,20 @@ func parseAnthy(text string) *Dictionary {
 				continue
 			}
 			if class == "" {
-				dict.lose(Loss{Code: "invalid-line", Line: i + 1, Reading: tokens[0], Field: "surface", Value: token},
-					fmt.Sprintf("line %d: surface %q without a class, skipped", i+1, token))
+				dict.lose(Loss{Code: "invalid-line", Line: number, Reading: tokens[0], Field: "surface", Value: token},
+					fmt.Sprintf("line %d: surface %q without a class, skipped", number, token))
 				continue
 			}
 			anthy := map[string]any{"class": class}
-			e := dict.add(&Entry{Reading: tokens[0], Surface: token, Pos: anthyClassPos[class], Line: i + 1})
-			e.Ext["x-anthy"] = anthy
+			e := dict.add(Entry{Reading: tokens[0], Surface: token, Pos: anthyClassPos[class], Line: number})
+			e.setExt("x-anthy", anthy)
 			if strings.HasPrefix(token, "#_") {
 				e.Surface = anthyCompoundSurface(token)
 				anthy["compound"] = token
-				e.Ext["segments"] = anthySegments(token)
+				e.setExt("segments", anthySegments(token))
 			}
 			if frequency != nil {
-				e.Ext["frequency"] = *frequency
+				e.setExt("frequency", *frequency)
 				e.Priority = anthyFrequencyToPriority(*frequency)
 			}
 			if e.Pos == "unknown" {
@@ -460,30 +490,30 @@ func (d *Dictionary) addPlistItem(item plistDict, line int) {
 	if uniseg.GraphemeClusterCount(shortcut) > 32 || uniseg.GraphemeClusterCount(phrase) > 64 {
 		d.warn("{n} entries exceed macOS limits (reading 32, phrase 64 characters); macOS may reject them on import")
 	}
-	d.add(&Entry{Reading: shortcut, Surface: phrase, Flags: []string{"abbreviation"}, Line: line})
+	d.add(Entry{Reading: shortcut, Surface: phrase, Flags: []string{"abbreviation"}, Line: line})
 }
 
 // parseMacosAdditional reads reading,surface,pos,,memo. macOS does not register the memo, so it is a comment.
 func parseMacosAdditional(text string) *Dictionary {
 	dict := newDictionary()
-	for i, line := range splitLines(text) {
+	for number, line := range numberedLines(text) {
 		if strings.TrimSpace(line) == "" {
 			continue
 		}
 		cells := splitDelimited(line, ",")
 		if len(cells) < 2 {
-			dict.skipLine(i+1, line, "fewer than 2 columns")
+			dict.skipLine(number, line, "fewer than 2 columns")
 			continue
 		}
 		if len(cells) > 5 {
-			dict.lose(Loss{Code: "column", Line: i + 1, Reading: cells[0], Surface: cells[1], Value: strings.Join(cells[5:], ",")},
+			dict.lose(Loss{Code: "column", Line: number, Reading: cells[0], Surface: cells[1], Value: strings.Join(cells[5:], ",")},
 				"{n} lines have more than 5 columns; the rest is lost")
 		}
 		cells = append(cells, "", "", "")
-		e := dict.add(&Entry{Reading: cells[0], Surface: cells[1], Comment: cells[4], Line: i + 1})
+		e := dict.add(Entry{Reading: cells[0], Surface: cells[1], Comment: cells[4], Line: number})
 		dict.setOriginalPos(e, cells[2], "macos-additional")
 		if cells[3] != "" {
-			e.Ext["x-macos-col4"] = cells[3]
+			e.setExt("x-macos-col4", cells[3])
 		}
 	}
 	return dict

@@ -72,10 +72,13 @@ func Decode(data []byte, label string) (*Decoded, error) {
 			fmt.Sprintf("no BOM found; detected %s from NUL byte pattern", strings.ToUpper(name)))
 		return decoded, nil
 	}
-	decoded := decodeAs(data, "utf-8")
-	if decoded.Lossy {
-		return decodeByScore(data, decoded), nil
+	if !utf8.Valid(data) {
+		if decoded := decodeBySample(data); decoded != nil {
+			return decoded, nil
+		}
+		return decodeByScore(data), nil
 	}
+	decoded := decodeAs(data, "utf-8")
 	if strings.Contains(decoded.Text, "\x00") {
 		decoded.Warnings = append(decoded.Warnings,
 			"decoded text contains NUL characters; the encoding may be wrong (try --encoding)")
@@ -152,9 +155,29 @@ func guessUTF16(data []byte) string {
 	return ""
 }
 
+const encodingSampleSize = 64 << 10
+
+// decodeBySample decodes the whole input only once, in the encoding that fits its first lines. It returns nil when the sample leaves any doubt: when the scores are close, or when some byte of the whole input is invalid in the chosen encoding.
+func decodeBySample(data []byte) *Decoded {
+	if len(data) <= encodingSampleSize || bytes.IndexByte(data, 0) >= 0 {
+		return nil
+	}
+	// In UTF-8, EUC-JP and Shift_JIS, LF is never a part of another character, so a sample that ends there has no cut character.
+	end := bytes.LastIndexByte(data[:encodingSampleSize], '\n') + 1
+	sample := decodeByScore(data[:end])
+	if len(sample.Warnings) > 0 {
+		return nil
+	}
+	decoded := decodeAs(data, sample.Encoding)
+	if decoded.Lossy {
+		return nil
+	}
+	return decoded
+}
+
 // decodeByScore keeps UTF-8 as a candidate: a few damaged bytes must not turn the whole file into Shift_JIS mojibake.
-func decodeByScore(data []byte, asUTF8 *Decoded) *Decoded {
-	candidates := []*Decoded{asUTF8, decodeAs(data, "euc-jp"), decodeAs(data, "shift_jis")}
+func decodeByScore(data []byte) *Decoded {
+	candidates := []*Decoded{decodeAs(data, "utf-8"), decodeAs(data, "euc-jp"), decodeAs(data, "shift_jis")}
 	if bytes.Contains(data, []byte{0}) && len(data)%2 == 0 {
 		candidates = append(candidates, decodeAs(data, "utf-16le"), decodeAs(data, "utf-16be"))
 	}

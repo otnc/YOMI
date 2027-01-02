@@ -23,3 +23,5 @@ go run ./cmd/yomi-convert --help
 ```
 
 Go 1.27以上で動きます。仕様に関わる変更では `testdata/conformance.json` にテストベクタを足し、GoとPythonの両方で合格することを確かめてください。Pythonのテストは `implementations/python` で `python -m unittest` を実行します。
+
+速度に関わる変更では、前後のベンチマークを比べてください。測り方は [docs/benchmarks.md](docs/benchmarks.md) にあります。

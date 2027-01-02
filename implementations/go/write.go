@@ -130,6 +130,9 @@ func (x *exporter) prepare(entries []*Entry, rules exportRules) []*Entry {
 		}
 		x.reportPosAndFlags(e, rules)
 		x.reportExt(e, rules)
+		if len(e.Extra) == 0 {
+			continue
+		}
 		for _, column := range slices.Sorted(maps.Keys(e.Extra)) {
 			if value := e.Extra[column]; value != "" {
 				x.loseFrom(e, "column", column, value,
@@ -163,6 +166,9 @@ func (x *exporter) reportPosAndFlags(e *Entry, rules exportRules) {
 }
 
 func (x *exporter) reportExt(e *Entry, rules exportRules) {
+	if len(e.Ext) == 0 {
+		return
+	}
 	var carried []string
 	if rules.carriedExt != nil {
 		carried = rules.carriedExt(e)
