@@ -136,14 +136,37 @@ func ParseYomi(text string) (*Dictionary, error) {
 	}
 	dict := newDictionary()
 	parser := newYomiParser(dict)
-	for number, line := range numberedLines(text) {
-		if parser.isRow(line, number) {
-			e := dict.allocate()
-			parser.parseRow(e, line, number)
-			dict.Entries = append(dict.Entries, e)
+	body := parser.parseHeader(text)
+	dict.parseChunks(splitChunks(body.text, body.firstLine, minChunkSize), func(part *Dictionary, _ int, c chunk) {
+		rows := &yomiParser{Dictionary: part, columns: parser.columns, sawRow: true}
+		for number, line := range c.lines() {
+			if rows.isRow(line, number) {
+				e := part.allocate()
+				rows.parseRow(e, line, number)
+				part.Entries = append(part.Entries, e)
+			}
 		}
-	}
+	})
 	return dict, dict.checkFormat()
+}
+
+// parseHeader reads the lines before the first row and returns the rest.
+func (p *yomiParser) parseHeader(text string) chunk {
+	rest := chunk{text, 1}
+	for number, line := range rest.lines() {
+		if p.isRow(line, number) {
+			break
+		}
+		// A line break is one or two bytes, and the last line has none.
+		rest.text = rest.text[len(line):]
+		if after, isCRLF := strings.CutPrefix(rest.text, "\r\n"); isCRLF {
+			rest.text = after
+		} else if rest.text != "" {
+			rest.text = rest.text[1:]
+		}
+		rest.firstLine = number + 1
+	}
+	return rest
 }
 
 // yomiParser reads the lines of a YOMI file in order.

@@ -10,9 +10,12 @@ import (
 )
 
 // numberedLines splits text at LF, CRLF and CR, and counts lines from 1. Text after the last line break is a line too, even when it is empty.
-func numberedLines(text string) iter.Seq2[int, string] {
+func numberedLines(text string) iter.Seq2[int, string] { return chunk{text, 1}.lines() }
+
+func (c chunk) lines() iter.Seq2[int, string] {
 	return func(yield func(int, string) bool) {
-		for number := 1; ; number++ {
+		text := c.text
+		for number := c.firstLine; ; number++ {
 			end := strings.IndexAny(text, "\r\n")
 			if end < 0 {
 				yield(number, text)

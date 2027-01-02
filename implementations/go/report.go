@@ -47,6 +47,15 @@ func (r *Report) loseFrom(e *Entry, code, field string, value any, message strin
 		Pos: e.Pos, Field: field, Value: value}, message)
 }
 
+// absorb adds the contents of other as if they had been reported here. Unlike merge, it keeps counting {n} across both reports.
+func (r *Report) absorb(other *Report) {
+	r.Losses = append(r.Losses, other.Losses...)
+	for _, message := range other.messages {
+		r.warn(message)
+		r.counts[message] += other.counts[message] - 1
+	}
+}
+
 func (r *Report) merge(other *Report) {
 	r.Losses = append(r.Losses, other.Losses...)
 	for _, message := range other.Warnings() {
