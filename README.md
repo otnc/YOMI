@@ -90,14 +90,15 @@ yomi-convert --fmt dictionary.yomi.tsv dictionary.yomi.tsv
 yomi-convert --check dictionary.yomi.tsv
 ```
 
-マージドライバを設定すると、gitが行の位置ではなく語ごとにマージします。
+コンフリクトしたら、次のコマンドで解消できます。行の位置ではなく語ごとにマージします。
 
 ```sh
-git config merge.yomi.driver "yomi-convert --merge %O %A %B %A"
-echo '*.yomi.tsv merge=yomi' >> .gitattributes
+yomi-convert --resolve
 ```
 
-同じ語を両方で違う内容に変えた場合だけ、その語がコンフリクトになります。`git config` の設定はリポジトリに含まれないため、共同編集者もそれぞれ実行してください。`#` で始まるメモの行は正規形に残りません。メモは comment 列に書いてください。
+事前の設定は要りません。解消する人だけが使えばよく、ほかの共同編集者の環境には影響しません。同じ語を両方で違う内容に変えた場合だけ、その語がコンフリクトとして残ります。詳しくは [docs/merging.md](docs/merging.md) にあります。
+
+`#` で始まるメモの行は正規形に残りません。メモは comment 列に書いてください。
 
 ## IMEやツールに組み込む
 
@@ -113,6 +114,7 @@ echo '*.yomi.tsv merge=yomi' >> .gitattributes
 - [docs/pos.md](docs/pos.md): 品詞ID登録簿と対応表
 - [docs/prior-art.md](docs/prior-art.md): 前例調査
 - [docs/verification.md](docs/verification.md): 実在辞書での検証記録
+- [docs/merging.md](docs/merging.md): gitでのマージの方法と、その理由
 - [docs/benchmarks.md](docs/benchmarks.md): 速度とメモリ確保量の測り方と記録
 - [testdata/](testdata/): 実装に共通のテストベクタ
 - [examples/](examples/): 各形式のサンプル辞書
