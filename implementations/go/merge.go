@@ -122,7 +122,7 @@ func (r *MergeResult) mergeEntries(sides [3]*Dictionary, columns []string) strin
 		groups[i] = map[identity][]mergedRow{}
 		for _, e := range dict.Entries {
 			key := dict.identityOf(e)
-			groups[i][key] = append(groups[i][key], mergedRow{e, serializeEntry(e, columns) + "\n"})
+			groups[i][key] = append(groups[i][key], mergedRow{e, string(append(appendEntry(nil, e, columns), '\n'))})
 			keys[key] = true
 		}
 	}

@@ -1,0 +1,50 @@
+name: benchmark
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        # Naming the shell turns on pipefail, so that a failure before tee is not hidden.
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: implementations/go/go.mod
+          cache-dependency-path: implementations/go/go.sum
+      # Both commits run on the same machine, because the speed of hosted runners varies.
+      - name: Measure this commit and the one before it
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          mkdir results
+          measure() {
+            (cd "$1/implementations/go" && go test -run '^$' -bench . -count 6 .) | tee "results/$2.txt"
+          }
+          if git worktree add ../base "$BASE" && [ -f ../base/implementations/go/bench_test.go ]; then
+            measure ../base base
+          fi
+          measure . head
+      - name: Compare
+        run: |
+          files=results/head.txt
+          if [ -f results/base.txt ]; then
+            files="results/base.txt results/head.txt"
+          fi
+          go run golang.org/x/perf/cmd/benchstat@v0.0.0-20261209194708-331cfee220ce $files | tee results/comparison.txt
+          { echo '```'; cat results/comparison.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: benchmark
+          path: results

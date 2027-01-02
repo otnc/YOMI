@@ -113,6 +113,7 @@ echo '*.yomi.tsv merge=yomi' >> .gitattributes
 - [docs/pos.md](docs/pos.md): 品詞ID登録簿と対応表
 - [docs/prior-art.md](docs/prior-art.md): 前例調査
 - [docs/verification.md](docs/verification.md): 実在辞書での検証記録
+- [docs/benchmarks.md](docs/benchmarks.md): 速度とメモリ確保量の測り方と記録
 - [testdata/](testdata/): 実装に共通のテストベクタ
 - [examples/](examples/): 各形式のサンプル辞書
 - [schema/](schema/): ext のJSON Schema

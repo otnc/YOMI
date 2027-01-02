@@ -51,3 +51,18 @@ Goで書かれたツールなら、参照実装をそのまま使える。
 ```go
 result, err := yomi.Convert(data, yomi.Options{To: "mozc"})
 ```
+
+大きなYOMIファイルは、全体をメモリに載せずに1エントリずつ読める。書き出しには `yomi.NewWriter` を使う。
+
+```go
+reader, err := yomi.NewReader(file)
+if err != nil {
+	return err
+}
+for entry, err := range reader.All() {
+	if err != nil {
+		return err
+	}
+	fmt.Println(entry.Reading, entry.Surface)
+}
+```

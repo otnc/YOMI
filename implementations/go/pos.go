@@ -344,9 +344,17 @@ func godanKana(pos string) (string, bool) {
 	return kana, ok && known
 }
 
+var registeredPos = func() map[string]bool {
+	registered := map[string]bool{}
+	for _, pos := range posRegistry {
+		registered[pos] = true
+	}
+	return registered
+}()
+
 func isRegisteredPos(pos string) bool {
 	_, isGodan := godanKana(pos)
-	return isGodan || slices.Contains(posRegistry, pos)
+	return isGodan || registeredPos[pos]
 }
 
 type posVocabulary struct {
@@ -375,7 +383,7 @@ func (d *Dictionary) setOriginalPos(e *Entry, name, format string) {
 	mapped := mapPos(name)
 	e.Pos = mapped.pos
 	e.Flags = append(e.Flags, mapped.flags...)
-	e.Ext["x-original-pos"] = map[string]any{"format": format, "name": name, "pos": mapped.pos}
+	e.setExt("x-original-pos", map[string]any{"format": format, "name": name, "pos": mapped.pos})
 	if !mapped.known {
 		d.warnf("line %d: part of speech %q has no common ID yet, kept in ext", e.Line, name)
 	}

@@ -91,3 +91,25 @@ func TestUnsupportedOptions(t *testing.T) {
 		}
 	}
 }
+
+func TestDetectsEncodingOfLargeInput(t *testing.T) {
+	japanese := strings.Repeat("かんじ\t漢字\t名詞\n", 2*encodingSampleSize/10)
+	ascii := strings.Repeat("abc\tABC\tnoun\n", 2*encodingSampleSize/10)
+	for _, encoding := range []string{"euc-jp", "shift_jis"} {
+		for name, text := range map[string]string{"Japanese": japanese, "ASCII before Japanese": ascii + japanese} {
+			decoded, err := Decode(encode(t, text, encoding), "")
+			if err != nil || decoded.Encoding != encoding || decoded.Text != text || len(decoded.Warnings) > 0 {
+				t.Errorf("%s in %s: detected %s, warnings %q, %v", name, encoding, decoded.Encoding, decoded.Warnings, err)
+			}
+		}
+		damaged := append(encode(t, japanese, encoding), "あ\t\xff\n"...)
+		decoded, err := Decode(damaged, "")
+		if err != nil || decoded.Encoding != encoding || !decoded.Lossy || len(decoded.Warnings) == 0 {
+			t.Errorf("damage after the sample in %s: detected %s, lossy %v, warnings %q, %v", encoding, decoded.Encoding, decoded.Lossy, decoded.Warnings, err)
+		}
+	}
+	damagedUTF8, err := Decode([]byte(japanese+"あ\t\xff\n"), "")
+	if err != nil || damagedUTF8.Encoding != "utf-8" || !damagedUTF8.Lossy {
+		t.Errorf("damaged UTF-8: detected %s, lossy %v, %v", damagedUTF8.Encoding, damagedUTF8.Lossy, err)
+	}
+}

@@ -33,17 +33,18 @@ func languagesOverlap(a, b string) bool {
 	return a == anyLanguage || b == anyLanguage || strings.HasPrefix(a+"-", b+"-") || strings.HasPrefix(b+"-", a+"-")
 }
 
-func (d *Dictionary) warnInvalidLanguages() {
+func (d *Dictionary) warnInvalidLanguage() {
 	if declared := d.Metadata["language"]; declared != "" && !isLanguageTag(declared) {
 		d.warnf("metadata language %q is not a BCP 47 language tag (kept)", declared)
 	}
-	for _, e := range d.Entries {
-		for _, key := range []string{"language", "surface_language"} {
-			value, exists := e.Ext[key]
-			tag, _ := value.(string)
-			if exists && !isLanguageTag(tag) && (key != "language" || tag != anyLanguage) {
-				d.warnf("line %d: ext.%s is not a BCP 47 language tag (kept)", e.Line, key)
-			}
+}
+
+func (d *Dictionary) warnInvalidLanguageOf(e *Entry) {
+	for _, key := range [...]string{"language", "surface_language"} {
+		value, exists := e.Ext[key]
+		tag, _ := value.(string)
+		if exists && !isLanguageTag(tag) && (key != "language" || tag != anyLanguage) {
+			d.warnf("line %d: ext.%s is not a BCP 47 language tag (kept)", e.Line, key)
 		}
 	}
 }
